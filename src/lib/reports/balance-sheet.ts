@@ -31,10 +31,25 @@ export type BsGroup = {
   total: Money;
 };
 
+/**
+ * Current assets, with the cash accounts counted on their own.
+ *
+ * `rows` and `total` stay the whole group, so everything that reads the
+ * balance sheet for its figures — the balance check above all — is unchanged
+ * by the split. `cash` and `other` are the same rows divided in two, for a
+ * screen that wants to show where the money actually is.
+ */
+export type CurrentAssets = BsGroup & {
+  /** Bank and cash on hand: what a bank statement would be reconciled to. */
+  cash: BsGroup;
+  /** Everything else current — receivables, prepayments, undeposited funds. */
+  other: BsGroup;
+};
+
 export type BalanceSheet = {
   asOf: Date;
   fiscalYearStart: Date;
-  assets: { current: BsGroup; fixed: BsGroup; total: Money };
+  assets: { current: CurrentAssets; fixed: BsGroup; total: Money };
   liabilities: { current: BsGroup; longTerm: BsGroup; total: Money };
   equity: {
     accounts: AccountBalanceRow[];
@@ -105,11 +120,29 @@ export async function balanceSheet(options: {
   const liabilityRows = visible(balanceSheetRows.filter((row) => row.type === "LIABILITY"));
   const equityRows = balanceSheetRows.filter((row) => row.type === "EQUITY");
 
-  const currentAssets = group(
-    "current-assets",
-    "Current assets",
-    assetRows.filter((row) => CURRENT_ASSET_SUBTYPES.includes(row.subtype)),
-  );
+  const currentAssetRows = assetRows.filter((row) => CURRENT_ASSET_SUBTYPES.includes(row.subtype));
+  /**
+   * Cash is the first question anybody asks a balance sheet, and with six
+   * bank accounts the answer was an addition done in somebody's head.
+   *
+   * Only the accounts typed as cash are counted. Undeposited funds are money
+   * received and not yet banked — real, and genuinely a current asset, but a
+   * total that included them would not tie to any bank statement, which is
+   * the one thing this subtotal is for.
+   */
+  const currentAssets: CurrentAssets = {
+    ...group("current-assets", "Current assets", currentAssetRows),
+    cash: group(
+      "cash",
+      "Cash",
+      currentAssetRows.filter((row) => row.subtype === "CASH"),
+    ),
+    other: group(
+      "other-current-assets",
+      "Other current assets",
+      currentAssetRows.filter((row) => row.subtype !== "CASH"),
+    ),
+  };
   const fixedAssets = group(
     "fixed-assets",
     "Fixed assets",

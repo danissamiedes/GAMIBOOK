@@ -24,11 +24,20 @@ export async function GET(request: Request) {
   ];
 
   const addGroup = (label: string, group: { rows: { code: string; name: string; amount: { toFixed: (n: number) => string } }[]; total: { toFixed: (n: number) => string } }) => {
-    for (const row of group.rows) rows.push([label, row.code, row.name, row.amount.toFixed(2)]);
+    const section = label.charAt(0).toUpperCase() + label.slice(1);
+    for (const row of group.rows) rows.push([section, row.code, row.name, row.amount.toFixed(2)]);
     rows.push([`Total ${label}`, "", "", group.total.toFixed(2)]);
   };
 
-  addGroup("Current assets", report.assets.current);
+  // Cash first and counted on its own, the way the screen shows it. The
+  // section column carries "Cash" so a spreadsheet can filter on it.
+  if (report.assets.current.cash.rows.length > 0) {
+    addGroup("cash", report.assets.current.cash);
+  }
+  for (const row of report.assets.current.other.rows) {
+    rows.push(["Current assets", row.code, row.name, row.amount.toFixed(2)]);
+  }
+  rows.push(["Total current assets", "", "", report.assets.current.total.toFixed(2)]);
   addGroup("Fixed assets", report.assets.fixed);
   rows.push(["Total assets", "", "", report.assets.total.toFixed(2)]);
   rows.push([]);

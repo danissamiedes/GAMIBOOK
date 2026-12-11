@@ -27,7 +27,26 @@ export async function GET(request: Request) {
     rows.push(["", `Total ${label.toLowerCase()}`, amount(g.total)]);
   };
 
-  group("Current assets", report.assets.current);
+  // Current assets, led by cash with a total of its own — the same shape as
+  // the screen, so a printed copy answers the same question.
+  if (report.assets.current.rows.length > 0) {
+    rows.push(["CURRENT ASSETS", "", ""]);
+    if (report.assets.current.cash.rows.length > 0) {
+      rows.push(["", "Cash", ""]);
+      for (const row of report.assets.current.cash.rows) {
+        rows.push([`   ${row.code}`, row.name, amount(row.amount)]);
+      }
+      rows.push(["", "Total cash", amount(report.assets.current.cash.total)]);
+    }
+    if (report.assets.current.other.rows.length > 0) {
+      // Named, so what follows the cash total is not read as more of it.
+      if (report.assets.current.cash.rows.length > 0) rows.push(["", "Other current assets", ""]);
+      for (const row of report.assets.current.other.rows) {
+        rows.push([`   ${row.code}`, row.name, amount(row.amount)]);
+      }
+    }
+    rows.push(["", "Total current assets", amount(report.assets.current.total)]);
+  }
   group("Fixed assets", report.assets.fixed);
   rows.push(["", "TOTAL ASSETS", amount(report.assets.total)]);
   group("Current liabilities", report.liabilities.current);

@@ -3529,3 +3529,30 @@ entry after the fact, which explains the same thing one step too late.
 copy has no relationship to its source: it is not a correction, not a
 reversal, and tying them together in the books would imply it was. The audit
 log notes it, which is where "who drafted this from what" belongs.
+
+## Cash counted on its own in the balance sheet
+
+Six bank accounts, and the first question anybody asks a balance sheet — how
+much money is actually there — could only be answered by adding them up in
+your head. Current assets now lead with a Cash block and its own total,
+followed by the rest, then the group total as before.
+
+**Only accounts typed as cash count.** Undeposited funds are money received
+and not yet banked: real, genuinely a current asset, and deliberately left
+out. A cash total that included them would not tie to any bank statement,
+which is the one thing this subtotal is for.
+
+**It is a presentation split and nothing else.** `assets.current.rows` and
+`.total` are still the whole group; `cash` and `other` are the same rows
+divided in two. Everything that reads the balance sheet for its figures — the
+balance check above all — is untouched by it, and a test asserts the two
+halves add back to the whole.
+
+**The remainder is named too.** Without an "Other current assets" heading, the
+accounts after "Total cash" read as though they were still part of cash. The
+subtotal was worth nothing if the lines under it were ambiguous.
+
+**Cash leads rather than keeping code order.** The alternative was a subtotal
+line left wherever the account codes happened to put it, which works until a
+non-cash account sorts between two cash ones and the subtotal lands in the
+middle of a list.

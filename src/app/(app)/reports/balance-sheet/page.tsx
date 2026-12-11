@@ -14,21 +14,62 @@ export const metadata = { title: pageTitle("Balance Sheet") };
 
 type GroupRow = { accountId: string; code: string; name: string; amount: Money };
 
-/** One labelled block of balance-sheet lines. Declared here, not in render. */
+/** The account lines of a block, each drilling through to its ledger. */
+function AccountRows({
+  rows,
+  currency,
+  hrefFor,
+}: {
+  rows: GroupRow[];
+  currency: string;
+  hrefFor: (accountId: string) => string;
+}) {
+  return (
+    <>
+      {rows.map((row) => (
+        <tr key={row.accountId}>
+          <td className="py-1.5 pl-6">
+            <Link className="underline decoration-dotted underline-offset-2" href={hrefFor(row.accountId)}>
+              {row.code} {row.name}
+            </Link>
+          </td>
+          <td className="py-1.5 text-right tabular-nums">
+            {formatMoney(row.amount.toFixed(2), currency)}
+          </td>
+        </tr>
+      ))}
+    </>
+  );
+}
+
+/**
+ * One labelled block of balance-sheet lines. Declared here, not in render.
+ *
+ * A block may lead with a sub-block of its own — cash inside current assets —
+ * which is listed first, under its own heading, with its own total. The
+ * question "how much money do we actually have" should be answered by reading
+ * rather than by adding six bank accounts up in your head.
+ */
 function Group({
   label,
   rows,
   total,
   currency,
   hrefFor,
+  lead,
+  restLabel,
 }: {
   label: string;
   rows: GroupRow[];
   total: Money;
   currency: string;
   hrefFor: (accountId: string) => string;
+  lead?: { label: string; rows: GroupRow[]; total: Money };
+  /** Names what follows the sub-block, so the rest is not read as more of it. */
+  restLabel?: string;
 }) {
-  if (rows.length === 0) return null;
+  const leading = lead && lead.rows.length > 0 ? lead : undefined;
+  if (rows.length === 0 && !leading) return null;
   const amount = (value: Money) => formatMoney(value.toFixed(2), currency);
   return (
     <>
@@ -38,16 +79,28 @@ function Group({
         </td>
         <td />
       </tr>
-      {rows.map((row) => (
-        <tr key={row.accountId}>
-          <td className="py-1.5 pl-6">
-            <Link className="underline decoration-dotted underline-offset-2" href={hrefFor(row.accountId)}>
-              {row.code} {row.name}
-            </Link>
-          </td>
-          <td className="py-1.5 text-right tabular-nums">{amount(row.amount)}</td>
+      {leading ? (
+        <>
+          <tr>
+            <td className="pt-1 pb-0.5 pl-3 text-xs font-medium text-slate-500">
+              {leading.label}
+            </td>
+            <td />
+          </tr>
+          <AccountRows rows={leading.rows} currency={currency} hrefFor={hrefFor} />
+          <tr>
+            <td className="py-1.5 pl-3 font-medium">Total {leading.label.toLowerCase()}</td>
+            <td className="py-1.5 text-right font-medium tabular-nums">{amount(leading.total)}</td>
+          </tr>
+        </>
+      ) : null}
+      {leading && restLabel && rows.length > 0 ? (
+        <tr>
+          <td className="pt-2 pb-0.5 pl-3 text-xs font-medium text-slate-500">{restLabel}</td>
+          <td />
         </tr>
-      ))}
+      ) : null}
+      <AccountRows rows={rows} currency={currency} hrefFor={hrefFor} />
       <tr className="border-b border-slate-100 dark:border-slate-800/60">
         <td className="py-1.5 font-medium">Total {label.toLowerCase()}</td>
         <td className="py-1.5 text-right font-medium tabular-nums">{amount(total)}</td>
@@ -107,7 +160,19 @@ export default async function BalanceSheetPage({
           <h2 className="mb-2 text-sm font-semibold">Assets</h2>
           <DataTable>
             <tbody>
-              <Group label="Current assets" rows={report.assets.current.rows} total={report.assets.current.total} currency={company.baseCurrency} hrefFor={drill} />
+              <Group
+                label="Current assets"
+                rows={report.assets.current.other.rows}
+                total={report.assets.current.total}
+                currency={company.baseCurrency}
+                hrefFor={drill}
+                lead={{
+                  label: report.assets.current.cash.label,
+                  rows: report.assets.current.cash.rows,
+                  total: report.assets.current.cash.total,
+                }}
+                restLabel={report.assets.current.other.label}
+              />
               <Group label="Fixed assets" rows={report.assets.fixed.rows} total={report.assets.fixed.total} currency={company.baseCurrency} hrefFor={drill} />
               <tr className="border-t-2 border-slate-300 font-semibold dark:border-slate-700">
                 <td className="pt-2">Total assets</td>

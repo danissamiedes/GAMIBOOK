@@ -65,12 +65,21 @@ export default async function JournalEntryPage({
 
   return (
     <>
-      <PageHeader
-        title={`Journal entry ${entry.entryNumber}`}
-        description={`${formatAccountingDate(entry.date)} · ${entry.sourceType
-          .toLowerCase()
-          .replace(/_/g, " ")}${entry.memo ? ` · ${entry.memo}` : ""}`}
-      />
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <PageHeader
+          title={`Journal entry ${entry.entryNumber}`}
+          description={`${formatAccountingDate(entry.date)} · ${entry.sourceType
+            .toLowerCase()
+            .replace(/_/g, " ")}${entry.memo ? ` · ${entry.memo}` : ""}`}
+        />
+        {/* Drafting, not posting: this opens a new entry filled in from this
+            one, dated today, with everything still to be agreed before it is
+            saved. Offered on any entry, an automatic one included, because
+            the thing worth reusing is usually the account coding. */}
+        <Link href={`/journal/new?copy=${entry.id}`}>
+          <Button variant="secondary">Copy to a new entry</Button>
+        </Link>
+      </div>
 
       {error ? <Alert tone="error">{error}</Alert> : null}
       {entry.reversedBy ? (

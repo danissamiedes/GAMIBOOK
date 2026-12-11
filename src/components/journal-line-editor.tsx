@@ -14,6 +14,9 @@ type Line = {
   credit: string;
 };
 
+/** What a copied entry hands this editor to start from. */
+export type JournalEditorLine = Line;
+
 const EMPTY: Line = { accountId: "", description: "", debit: "", credit: "" };
 
 /**
@@ -22,8 +25,25 @@ const EMPTY: Line = { accountId: "", description: "", debit: "", credit: "" };
  * on the server and in the database, but a bookkeeper should see the problem
  * while typing, not after submitting.
  */
-export function JournalLineEditor({ accounts }: { accounts: AccountOption[] }) {
-  const [lines, setLines] = useState<Line[]>([{ ...EMPTY }, { ...EMPTY }]);
+export function JournalLineEditor({
+  accounts,
+  initialLines,
+}: {
+  accounts: AccountOption[];
+  /**
+   * Lines to open with — a copied entry's, say. They are a starting point and
+   * nothing more: the editor owns them from the first keystroke, and nothing
+   * is posted until the form is submitted.
+   */
+  initialLines?: JournalEditorLine[];
+}) {
+  const [lines, setLines] = useState<Line[]>(() => {
+    const given = (initialLines ?? []).map((line) => ({ ...EMPTY, ...line }));
+    // Two lines is the floor whatever was handed over, so a copy of something
+    // odd still opens on a form that can balance.
+    while (given.length < 2) given.push({ ...EMPTY });
+    return given;
+  });
   // Two lines is the floor: an entry with one line cannot balance (SPEC §4.2).
   const { gridProps, addRow, removeRow, dragHandleProps, draggingIndex } = useLineGrid({
     setLines,

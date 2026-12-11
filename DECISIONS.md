@@ -3497,3 +3497,35 @@ request, and neither grows a URL.
 row left its box behind — so unticking one row shifted every amount below it
 onto the wrong document. It was found while fixing the rest; it had no symptom
 until somebody edited an amount and unticked a row in the same run.
+
+## Copying a journal entry
+
+A monthly accrual, an allocation that moves one number, a correction that is
+the same six lines with one account changed: all of them were being typed out
+again from scratch. Copy opens a new entry already filled in from an existing
+one — and stops there. Nothing is posted until the usual button is pressed,
+and the original is untouched whatever happens next.
+
+**The copy is dated today, not the original's date.** A repeated entry almost
+always belongs in the period you are in now, and a date silently inherited
+from three months back is the kind of mistake that surfaces only when the
+period will not close. The date box is right there for the exception.
+
+**Any entry can be copied, automatic ones included.** The thing worth reusing
+is usually the account coding, and an invoice's own posting is often the
+clearest example of how something should be coded. What comes out is a plain
+manual entry, not a second copy of the document.
+
+**But two kinds of line cannot come across coded.** An account that has since
+been deactivated is no longer on the list to pick from; and a control account
+— A/R, A/P — has to name the customer or vendor it is for, because aging is
+read from the ledger rather than from the document tables (SPEC §4.2), and
+this form has no column for a party. Those lines keep their amount and their
+wording and arrive with the account cleared, listed in a warning that says
+which they were and why. The alternative was letting the server refuse the
+entry after the fact, which explains the same thing one step too late.
+
+**Nothing in the ledger records that one entry was copied from another.** A
+copy has no relationship to its source: it is not a correction, not a
+reversal, and tying them together in the books would imply it was. The audit
+log notes it, which is where "who drafted this from what" belongs.

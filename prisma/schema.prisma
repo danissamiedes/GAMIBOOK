@@ -133,6 +133,8 @@ enum ImportBatchKind {
   PURCHASE_ORDER
   /// A month of consultant bills from a spreadsheet (SPEC §8.3).
   CONSULTANT_BILL
+  /// Sales paid on the spot, from a spreadsheet (SPEC §8.3).
+  SALES_RECEIPT
 }
 
 /// SPEC §8.3. Upload never writes documents directly: rows are staged,
@@ -1305,11 +1307,12 @@ model ImportRow {
   status          ImportRowStatus @default(VALID)
   /// [{ column, message, severity }]
   issues          Json?
-  /// Which document this row ended up on, once committed. A row makes one or
-  /// the other, never both: which one depends on the batch's kind.
+  /// Which document this row ended up on, once committed. A row makes one of
+  /// them, never two: which one depends on the batch's kind.
   workOrderId     String?
   expenseId       String?
   purchaseOrderId String?
+  invoiceId       String?
 
   batch ImportBatch @relation(fields: [importBatchId], references: [id], onDelete: Cascade)
 

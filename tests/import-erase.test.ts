@@ -71,14 +71,55 @@ describe("clearing failed imports out of the list (SPEC §8.3)", () => {
     expect(entry.data).toMatchObject({ fileName: "august.xlsx", rowCount: 30 });
   });
 
-  it("refuses a committed batch, because its work orders point at it", async () => {
+  it("refuses a committed batch, because the documents it made point at it", async () => {
     const { fixture, scope } = await setup();
     const batch = await makeBatch(fixture.company.id, "COMMITTED");
 
     const result = await deleteImportBatch(scope, batch.id);
     expect(result.ok).toBe(false);
     if (result.ok) return;
-    expect(result.reason).toMatch(/created work orders/i);
+    expect(result.reason).toMatch(/created documents/i);
+    expect(await prisma.importBatch.count()).toBe(1);
+  });
+
+  it("will not orphan an imported sale either, whatever the status says", async () => {
+    // A work order carries the batch id itself; every other kind of import is
+    // reached through the staged row that became it. Both are checked, so a
+    // sales receipt batch marked discarded cannot take its invoices with it.
+    const { fixture, scope } = await setup();
+    const batch = await makeBatch(fixture.company.id, "DISCARDED", "receipts.xlsx");
+    const customer = await prisma.customer.create({
+      data: {
+        companyId: fixture.company.id,
+        name: "WALK-IN",
+        emails: [],
+        defaultCurrency: "PHP",
+      },
+    });
+    const invoice = await prisma.invoice.create({
+      data: {
+        companyId: fixture.company.id,
+        customerId: customer.id,
+        issueDate: new Date(Date.UTC(2026, 7, 25)),
+        dueDate: new Date(Date.UTC(2026, 7, 25)),
+        currency: "PHP",
+        fxRate: "1",
+      },
+    });
+    await prisma.importRow.create({
+      data: {
+        importBatchId: batch.id,
+        rowNumber: 1,
+        rawJson: {},
+        status: "IMPORTED",
+        invoiceId: invoice.id,
+      },
+    });
+
+    const result = await deleteImportBatch(scope, batch.id);
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.reason).toMatch(/still point at it/i);
     expect(await prisma.importBatch.count()).toBe(1);
   });
 

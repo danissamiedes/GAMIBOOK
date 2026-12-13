@@ -56,21 +56,36 @@ export async function deleteImportBatch(
       ok: false,
       reason:
         batch.status === "COMMITTED"
-          ? "This import created work orders, so it stays as the record of where they came from."
+          ? "This import created documents, so it stays as the record of where they came from."
           : "Only a discarded import can be removed. Discard this one first.",
     };
   }
 
   // A discarded batch created nothing by definition — but the ledger is not a
-  // place to trust a status field over the documents themselves. One count,
-  // and a data state nobody anticipated cannot orphan a work order.
-  const created = await prisma.workOrder.count({
-    where: { companyId: scope.companyId, importBatchId: batch.id },
-  });
+  // place to trust a status field over the documents themselves. Two counts,
+  // and a data state nobody anticipated cannot orphan a document: work orders
+  // carry the batch id themselves, and every other kind is reached through the
+  // staged row that became it.
+  const [workOrders, posted] = await Promise.all([
+    prisma.workOrder.count({
+      where: { companyId: scope.companyId, importBatchId: batch.id },
+    }),
+    prisma.importRow.count({
+      where: {
+        importBatchId: batch.id,
+        OR: [
+          { expenseId: { not: null } },
+          { purchaseOrderId: { not: null } },
+          { invoiceId: { not: null } },
+        ],
+      },
+    }),
+  ]);
+  const created = workOrders + posted;
   if (created > 0) {
     return {
       ok: false,
-      reason: `This import is marked discarded but ${created} work order${
+      reason: `This import is marked discarded but ${created} document${
         created === 1 ? "" : "s"
       } still point at it. Nothing has been deleted — please report this.`,
     };

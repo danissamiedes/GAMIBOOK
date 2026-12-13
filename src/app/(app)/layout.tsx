@@ -80,6 +80,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
         sales && { href: "/sales-orders", label: "Sales orders" },
         sales && { href: "/invoices", label: "Invoices" },
         sales && { href: "/invoices/recurring", label: "Recurring" },
+        sales && { href: "/sales-receipts/import", label: "Import sales receipts" },
         sales && { href: "/payments", label: "Payments" },
         sales && { href: "/reports/sales-by-customer", label: "Sales by customer" },
         sales && { href: "/reports/ar-aging", label: "A/R Aging" },

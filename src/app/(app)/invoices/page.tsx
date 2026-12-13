@@ -79,9 +79,17 @@ export default async function InvoicesPage({
     <>
       <div className="mb-6 flex items-start justify-between gap-4">
         <PageHeader title="Invoices" />
-        <Link href="/invoices/new">
-          <Button>New invoice</Button>
-        </Link>
+        <div className="flex shrink-0 gap-2">
+          {/* A sale paid on the spot is an invoice settled the same day, so
+              the importer that makes them belongs next to the list they
+              land in. */}
+          <Link href="/sales-receipts/import">
+            <Button variant="secondary">Import sales receipts</Button>
+          </Link>
+          <Link href="/invoices/new">
+            <Button>New invoice</Button>
+          </Link>
+        </div>
       </div>
 
       {params.deleted ? (

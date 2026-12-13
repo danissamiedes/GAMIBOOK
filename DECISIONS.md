@@ -3556,3 +3556,68 @@ subtotal was worth nothing if the lines under it were ambiguous.
 line left wherever the account codes happened to put it, which works until a
 non-cash account sorts between two cash ones and the subtotal lands in the
 middle of a list.
+
+## Importing a month of sales receipts
+
+The same importer again, pointed at income. Upload, map the sheet's
+categories once, review, commit in resumable chunks — the engine the work
+order, expense and consultant bill imports share, with a `SALES_RECEIPT`
+batch kind of its own for the reasons the consultant bill kind has one.
+
+A sales receipt here means a sale that was paid on the spot: nothing was
+invoiced first, nothing ever sat in receivables, and the money arrived the
+same day. That is what the books were being asked to record.
+
+**Each row becomes an invoice and the payment that settles it, not a journal
+entry.** Crediting income and debiting cash would be a correct posting and
+the wrong record. The sale would have no document number, could not be shown
+to the customer who paid, and — the thing that decides it — would not appear
+in Sales by customer, which reads the invoice tables and not the ledger
+(SPEC §12.8). So each row is created as a draft, issued through the same
+`issueInvoice` the manual screen uses, and settled through the same
+`recordPayment`. It costs three writes per row instead of one and makes a
+receipt a document like any other sale.
+
+**Dated and due the same day.** The invoice is issued and paid before the row
+is finished, so it never shows as receivable and never reaches an aging
+report. There is no DUE DATE column, because there is nothing to fall due.
+
+**One deposit account and one payment method for the file.** The sheet says
+nothing about where the money went, so the review screen asks once, exactly
+as the expense import asks what each row was paid from. The account list is
+cash and undeposited funds — what the manual "Receive payment" screen offers
+— and the guess it starts on is the first account with "cash" in its name.
+Both answers are checked before any row is attempted: a missing deposit
+account is the whole file's problem, and discovering it on row one of four
+hundred is no better than discovering it now.
+
+**Creating customers is on by default — the opposite of the consultant bill
+import.** A consultant is a party the books will keep paying, so inventing
+one is a deliberate act. A customer who paid cash and walked out is a fact
+about one sale. The new names and their row counts are still listed beside
+the box so a typo that would make a second customer can be caught, and
+unticking it holds exactly those rows back with `code: "unknownCustomer"` —
+counted as ready, not as broken. A *blank* customer cell is a refusal either
+way: there is nothing to create it from, and an invoice has to say whose it
+is.
+
+**A failure halfway through a row is cleaned up as far as it honestly can
+be.** Three writes means there is a middle to fail in. A draft that was never
+issued posted nothing and is nobody's record, so it is deleted rather than
+left in the invoice list looking like unfinished work. One that was issued
+and then could not be paid stays: it is a posted accounting record and is
+voided deliberately, not swept away by an importer — and the row says in so
+many words that the sale is sitting unpaid, so somebody can go and settle it.
+
+**Everything posts in the book's own currency.** The sheet has no currency
+column, and an amount written on a receipt somebody handed over is in the
+money that was handed over. So the invoice and the payment are both the
+company's base currency at a rate of one, even where the matched customer's
+own `defaultCurrency` is something else — which is a real possibility and the
+right answer anyway, because a foreign-currency sale paid in cash needs a
+rate the spreadsheet does not carry. A customer who pays in another currency
+is invoiced on the normal screen.
+
+**A smaller chunk than the other imports.** `COMMIT_CHUNK` is 25 rather than
+60, because a row here is three postings rather than one. The time budget is
+the real limit either way; the count is only the ceiling on a fast day.

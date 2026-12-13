@@ -159,6 +159,18 @@ export default async function ImportSalesReceiptsPage({
             Any other column — a MONTH label, a running total — is ignored. Headers are matched
             whatever their capitalisation or spacing.
           </p>
+          {/* A file download from a route handler, not a page: Link would
+              prefetch and soft-navigate a binary response. */}
+          <a href="/sales-receipts/import/template" className="mt-4 inline-block" download>
+            <Button variant="secondary" type="button">
+              Download template
+            </Button>
+          </a>
+          <p className="mt-2 text-xs text-slate-500">
+            It comes with two example rows to type over, and a Reference tab listing this
+            book&rsquo;s own customers and income accounts so the two cells people get wrong can be
+            copied rather than guessed.
+          </p>
         </Card>
       </div>
 

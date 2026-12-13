@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import ExcelJS from "exceljs";
 import {
+  buildSalesReceiptTemplateWorkbook,
   commitSalesReceiptChunk,
   readSalesReceiptSheet,
   stageSalesReceiptImport,
@@ -230,6 +231,31 @@ describe("what the preview makes of it", () => {
     expect(first.issues[0]).toMatchObject({ code: "unmappedAccount" });
     expect(staged.validation.errorCount).toBe(0);
     expect(staged.validation.total.toFixed(2)).toBe("10300.00");
+  });
+});
+
+describe("the downloadable template", () => {
+  it("reads back through the parser it was built from", async () => {
+    // The point of generating it from the column definitions: a template
+    // nobody can upload is worse than no template at all.
+    const bytes = await buildSalesReceiptTemplateWorkbook({
+      customers: [{ name: "THE PICKLE FARM" }],
+      accounts: [{ code: "4000", name: "Consulting Income" }],
+    });
+
+    const sheet = await readSalesReceiptSheet({ bytes, fileName: "template.xlsx" });
+    expect(sheet.missingRequired).toEqual([]);
+    expect(sheet.unmatchedHeaders).toEqual([]);
+    expect(sheet.rows).toHaveLength(2);
+
+    // And its example rows are rows the importer accepts as they stand.
+    const validation = await validateSalesReceiptRows({
+      companyId: fixture.company.id,
+      rows: sheet.rows,
+      accountMap: { "Consulting Income": fixture.code("4000").id },
+    });
+    expect(validation.errorCount).toBe(0);
+    expect(validation.validCount).toBe(2);
   });
 });
 

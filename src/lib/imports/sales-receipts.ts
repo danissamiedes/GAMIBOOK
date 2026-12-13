@@ -1,4 +1,5 @@
 import type { PaymentMethod, Prisma } from "@prisma/client";
+import { APP_NAME } from "@/lib/brand";
 import { prisma } from "@/lib/db";
 import { storage, storageKeys } from "@/lib/storage";
 import { writeAudit } from "@/lib/audit";
@@ -812,6 +813,83 @@ async function rememberAccountAliases(companyId: string, accountMap: Record<stri
       data: { importAliases: [...account.importAliases, category] },
     });
   }
+}
+
+/**
+ * The blank template offered on the import screen (SPEC §8.3).
+ *
+ * Built from the column definitions rather than written out by hand, so the
+ * template and the parser cannot disagree about what a header is called. It
+ * carries this company's own customers and income accounts on a second tab:
+ * the two cells people get wrong are the name and the category, and both are
+ * right there to copy.
+ */
+export async function buildSalesReceiptTemplateWorkbook(options: {
+  customers: { name: string }[];
+  accounts: { code: string; name: string }[];
+}): Promise<Buffer> {
+  const ExcelJS = (await import("exceljs")).default;
+  const workbook = new ExcelJS.Workbook();
+  workbook.creator = APP_NAME;
+
+  const sheet = workbook.addWorksheet("Sales Receipts");
+  sheet.columns = SALES_RECEIPT_IMPORT_COLUMNS.map((column) => ({
+    header: column.header,
+    key: column.key,
+    width: column.key === "description" ? 44 : 18,
+  }));
+  sheet.getRow(1).font = { bold: true };
+
+  // Two example rows, deliberately different from each other: one walk-in
+  // paid for goods, one named customer paid for a service. They are meant to
+  // be typed over, so they carry no totals and no formulas.
+  const account = options.accounts[0]?.name ?? "Sales";
+  sheet.addRow({
+    date: "8/4/2026",
+    num: "OR-1001",
+    customer: options.customers[0]?.name ?? "WALK-IN",
+    description: "Two sacks of cement",
+    amount: 1200,
+    account,
+    fileLink: "or-1001.pdf",
+  });
+  sheet.addRow({
+    date: "8/18/2026",
+    num: "OR-1002",
+    customer: options.customers[1]?.name ?? options.customers[0]?.name ?? "Customer Name",
+    description: "Bookkeeping, August",
+    amount: 8500,
+    account: options.accounts[1]?.name ?? account,
+    fileLink: "",
+  });
+
+  const reference = workbook.addWorksheet("Reference");
+  reference.addRow(["How this sheet is read"]);
+  reference.getRow(1).font = { bold: true };
+  for (const column of SALES_RECEIPT_IMPORT_COLUMNS) {
+    reference.addRow([column.header, column.required ? "required" : "optional", column.note]);
+  }
+  reference.addRow([]);
+  reference.addRow([
+    "Each row becomes a sale with its own number and the payment that settled it the same day, so none of them shows as owing.",
+  ]);
+  reference.addRow([
+    "You are asked once, on the review screen, which income account each ACCOUNT word means and which account the money was deposited into.",
+  ]);
+  reference.addRow([
+    "A customer the books have not seen before is created as the import runs. A blank CUSTOMER cell is refused — a sale has to say whose it is.",
+  ]);
+  reference.addRow([]);
+  reference.addRow(["Customers on file"]);
+  for (const customer of options.customers) reference.addRow([customer.name]);
+  reference.addRow([]);
+  reference.addRow(["Income accounts", "Code"]);
+  for (const entry of options.accounts) reference.addRow([entry.name, entry.code]);
+  reference.getColumn(1).width = 32;
+  reference.getColumn(2).width = 14;
+  reference.getColumn(3).width = 80;
+
+  return Buffer.from(await workbook.xlsx.writeBuffer());
 }
 
 /** Reverse the sheet's headers back into column values for re-validation. */

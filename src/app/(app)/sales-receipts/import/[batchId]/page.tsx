@@ -3,7 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { pageTitle } from "@/lib/brand";
 import { prisma } from "@/lib/db";
 import { sectionScope } from "@/lib/session-scope";
-import { validateSalesReceiptRows } from "@/lib/imports/sales-receipts";
+import { isPendingIssue, validateSalesReceiptRows } from "@/lib/imports/sales-receipts";
 import {
   salesReceiptColumnFor,
   type SalesReceiptColumnKey,
@@ -29,7 +29,9 @@ const PREVIEW_ROWS = 60;
  * should show what is true now.
  *
  * The expense preview, with the two questions this sheet has instead: which
- * income account each category means, and where the money was deposited.
+ * income account each category means, and where the money was deposited —
+ * the second asked once for the file, or per word where the sheet has a
+ * DEPOSITED TO column of its own.
  */
 export default async function SalesReceiptImportPreviewPage({
   params,
@@ -179,6 +181,12 @@ export default async function SalesReceiptImportPreviewPage({
               code: account.code,
               name: account.name,
             }))}
+            depositCategories={validation.depositCategories.map((entry) => ({
+              category: entry.category,
+              rowCount: entry.rowCount,
+              accountId: entry.accountId,
+            }))}
+            blankDepositCount={validation.blankDepositCount}
             defaultDepositAccountId={defaultDeposit}
             newCustomers={validation.newCustomers}
             importableCount={validation.mappableCount}
@@ -219,6 +227,7 @@ export default async function SalesReceiptImportPreviewPage({
               <th className="pb-2">Customer</th>
               <th className="pb-2">Description</th>
               <th className="pb-2 text-right">Amount</th>
+              <th className="pb-2">Deposited to</th>
               <th className="pb-2">Category → income account</th>
             </tr>
           </thead>
@@ -228,9 +237,7 @@ export default async function SalesReceiptImportPreviewPage({
               // A category nobody has mapped yet is a question, not a fault:
               // the row only reads as broken when answering it will not save
               // it.
-              const broken = errors.some(
-                (issue) => issue.code !== "unmappedAccount" && issue.code !== "unknownCustomer",
-              );
+              const broken = errors.some((issue) => !isPendingIssue(issue));
               const warnings = row.issues.filter((issue) => issue.severity === "warning");
               return (
                 <tr
@@ -258,6 +265,20 @@ export default async function SalesReceiptImportPreviewPage({
                       ? formatMoney(row.planned.amount.toFixed(2), company.baseCurrency)
                       : String(row.values.amount ?? "")}
                   </td>
+                  <td className="py-2 pr-2 text-sm">
+                    {row.values.depositAccount ? (
+                      <>
+                        {String(row.values.depositAccount)}
+                        {row.planned?.depositAccountLabel ? (
+                          <span className="block text-xs text-slate-500">
+                            → {row.planned.depositAccountLabel}
+                          </span>
+                        ) : null}
+                      </>
+                    ) : (
+                      <span className="text-xs text-slate-500">as chosen above</span>
+                    )}
+                  </td>
                   <td className="py-2 text-sm">
                     {String(row.values.account ?? "")}
                     {row.planned?.accountLabel ? (
@@ -269,7 +290,7 @@ export default async function SalesReceiptImportPreviewPage({
                       <span
                         key={`error-${index}`}
                         className={`mt-0.5 block text-xs ${
-                          issue.code === "unmappedAccount" || issue.code === "unknownCustomer"
+                          isPendingIssue(issue)
                             ? "text-amber-700 dark:text-amber-400"
                             : "text-red-700 dark:text-red-400"
                         }`}

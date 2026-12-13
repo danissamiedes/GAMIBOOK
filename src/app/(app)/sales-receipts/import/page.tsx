@@ -130,9 +130,10 @@ export default async function ImportSalesReceiptsPage({
 
           <p className="mt-4 text-xs text-slate-500">
             The next screen is where you say which income account each of the sheet&rsquo;s
-            categories means, and where the money was deposited. Committing records each row as a
-            sale and the payment that settled it the same day, so it never shows as owing. The
-            sales appear on{" "}
+            categories means, and where the money was deposited — one answer for the file, or per
+            row where the sheet fills in DEPOSITED TO. Committing records each row as a sale and
+            the payment that settled it the same day, so it never shows as owing. The sales appear
+            on{" "}
             <Link className="underline" href="/invoices">
               Invoices
             </Link>{" "}

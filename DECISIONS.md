@@ -3582,14 +3582,31 @@ receipt a document like any other sale.
 is finished, so it never shows as receivable and never reaches an aging
 report. There is no DUE DATE column, because there is nothing to fall due.
 
-**One deposit account and one payment method for the file.** The sheet says
-nothing about where the money went, so the review screen asks once, exactly
-as the expense import asks what each row was paid from. The account list is
-cash and undeposited funds — what the manual "Receive payment" screen offers
-— and the guess it starts on is the first account with "cash" in its name.
-Both answers are checked before any row is attempted: a missing deposit
-account is the whole file's problem, and discovering it on row one of four
-hundred is no better than discovering it now.
+**Where the money went is asked once for the file, and per row where the
+sheet says.** An all-cash month needs one answer, and the review screen asks
+for it exactly as the expense import asks what each row was paid from — from
+cash and undeposited funds, what the manual "Receive payment" screen offers,
+starting on the first account with "cash" in its name. A month where some
+takings were banked and some stayed in the drawer needs to say so row by row,
+which is what the optional `DEPOSITED TO` column is for. Its words are mapped
+to accounts exactly as the income categories are, and remembered the same way,
+because "Bank" means something specific in one book and nothing in general.
+
+**A blank cell falls back, and the fallback is asked for only when something
+will fall back on it.** That is what keeps a sheet without the column working
+as it always did, and it is why the screen hides the file-wide select when
+every row answers for itself. The commit refuses the whole file — not the row
+— when a row would fall back on an answer nobody gave, because that is a
+question about the file, and discovering it on row one of four hundred is no
+better than discovering it now.
+
+**Each column is matched against only the accounts that can answer it.**
+Income accounts for what was sold, cash and undeposited funds for where the
+money went. Matching against the whole chart was the first version and it was
+wrong: a sheet whose ACCOUNT column said "Operating Bank Account" would have
+credited the sale to the bank, a posting that balances and is nonsense. A word
+that names a real account of the wrong kind now reads as a question to answer
+rather than a posting to make, and the message says which kind is wanted.
 
 **Creating customers is on by default — the opposite of the consultant bill
 import.** A consultant is a party the books will keep paying, so inventing

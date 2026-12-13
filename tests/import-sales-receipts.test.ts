@@ -25,8 +25,8 @@ type Fixture = Awaited<ReturnType<typeof makeCompanyWithChart>>;
  * Sales by customer, and leaves the books balanced.
  */
 
-/** DATE | NUM | CUSTOMER | DESCRIPTION | AMOUNT | ACCOUNT | LINK TO FILE */
-type SheetRow = [string, string, string, string, string | number, string, string];
+/** DATE | NUM | CUSTOMER | DESCRIPTION | AMOUNT | ACCOUNT | DEPOSITED TO | LINK TO FILE */
+type SheetRow = [string, string, string, string, string | number, string, string, string];
 
 async function workbook(
   rows: SheetRow[],
@@ -42,6 +42,7 @@ async function workbook(
       "DESCRIPTION",
       "AMOUNT",
       "ACCOUNT",
+      "DEPOSITED TO",
       "LINK TO FILE",
     ],
   );
@@ -50,9 +51,9 @@ async function workbook(
 }
 
 const ROWS: SheetRow[] = [
-  ["7/5/2025", "OR-1001", "WALK-IN", "Two sacks of cement", "1,200.00", "Sales", "or-1001.pdf"],
-  ["7/12/2025", "OR-1002", "THE PICKLE FARM", "Bookkeeping, July", "8,500.00", "Service Income", ""],
-  ["7/20/2025", "OR-1003", "WALK-IN", "One sack of cement", "600.00", "Sales", ""],
+  ["7/5/2025", "OR-1001", "WALK-IN", "Two sacks of cement", "1,200.00", "Sales", "", "or-1001.pdf"],
+  ["7/12/2025", "OR-1002", "THE PICKLE FARM", "Bookkeeping, July", "8,500.00", "Service Income", "", ""],
+  ["7/20/2025", "OR-1003", "WALK-IN", "One sack of cement", "600.00", "Sales", "", ""],
 ];
 
 let fixture: Fixture;
@@ -106,6 +107,7 @@ describe("reading the sheet", () => {
           "Particulars",
           "Amount Received",
           "Income Account",
+          "Bank Account",
           "Attachment",
         ],
       }),
@@ -123,7 +125,7 @@ describe("reading the sheet", () => {
     // Caught here rather than row by row halfway through a commit that has
     // already posted forty.
     const bytes = await workbook(ROWS, {
-      headers: ["DATE", "NUM", "DESCRIPTION", "AMOUNT", "ACCOUNT", "LINK TO FILE", "X"],
+      headers: ["DATE", "NUM", "DESCRIPTION", "AMOUNT", "ACCOUNT", "DEPOSITED TO", "LINK TO FILE", "X"],
     });
     await expect(
       stageSalesReceiptImport({ companyId: fixture.company.id, fileName: "x.xlsx", bytes }),
@@ -167,7 +169,7 @@ describe("what the preview makes of it", () => {
       rows: (
         await readSalesReceiptSheet({
           bytes: await workbook([
-            ["7/5/2025", "OR-1", "the  pickle farm", "Bookkeeping", "1000.00", "Sales", ""],
+            ["7/5/2025", "OR-1", "the  pickle farm", "Bookkeeping", "1000.00", "Sales", "", ""],
           ]),
           fileName: "x.xlsx",
         })
@@ -184,7 +186,7 @@ describe("what the preview makes of it", () => {
       companyId: fixture.company.id,
       rows: (
         await readSalesReceiptSheet({
-          bytes: await workbook([["7/5/2025", "OR-1", "", "Cement", "1000.00", "Sales", ""]]),
+          bytes: await workbook([["7/5/2025", "OR-1", "", "Cement", "1000.00", "Sales", "", ""]]),
           fileName: "x.xlsx",
         })
       ).rows,
@@ -200,7 +202,7 @@ describe("what the preview makes of it", () => {
       companyId: fixture.company.id,
       rows: (
         await readSalesReceiptSheet({
-          bytes: await workbook([["7/5/2025", "", "WALK-IN", "Cement", "1000.00", "Sales", ""]]),
+          bytes: await workbook([["7/5/2025", "", "WALK-IN", "Cement", "1000.00", "Sales", "", ""]]),
           fileName: "x.xlsx",
         })
       ).rows,
@@ -214,7 +216,7 @@ describe("what the preview makes of it", () => {
       companyId: fixture.company.id,
       rows: (
         await readSalesReceiptSheet({
-          bytes: await workbook([["7/5/2025", "OR-1", "WALK-IN", "Returned", "-500.00", "Sales", ""]]),
+          bytes: await workbook([["7/5/2025", "OR-1", "WALK-IN", "Returned", "-500.00", "Sales", "", ""]]),
           fileName: "x.xlsx",
         })
       ).rows,
@@ -234,6 +236,143 @@ describe("what the preview makes of it", () => {
   });
 });
 
+describe("where the money went", () => {
+  const MIXED: SheetRow[] = [
+    ["7/5/2025", "OR-2001", "WALK-IN", "Cement", "1,200.00", "Sales", "Cash on Hand", ""],
+    ["7/6/2025", "OR-2002", "WALK-IN", "Cement", "900.00", "Sales", "Bank", ""],
+    ["7/7/2025", "OR-2003", "WALK-IN", "Cement", "600.00", "Sales", "", ""],
+  ];
+
+  it("reads a row's own account, maps an unfamiliar word, and falls back when blank", async () => {
+    const staged = await stageSalesReceiptImport({
+      companyId: fixture.company.id,
+      fileName: "mixed.xlsx",
+      bytes: await workbook(MIXED),
+    });
+
+    // "Cash on Hand" is an account's own name and needs no mapping. "Bank" is
+    // this book's word for something and is listed to be mapped, counted as a
+    // question rather than as damage.
+    expect(staged.validation.depositCategories).toEqual([
+      { category: "Cash on Hand", rowCount: 1, accountId: fixture.code("1010").id, accountLabel: "1010 Cash on Hand" },
+      { category: "Bank", rowCount: 1, accountId: null, accountLabel: null },
+    ]);
+    expect(staged.validation.blankDepositCount).toBe(1);
+    expect(staged.validation.errorCount).toBe(0);
+
+    await commit(staged.batchId, {
+      depositMap: { Bank: fixture.code("1000").id },
+      // The blank row falls back on this.
+      depositAccountId: fixture.code("1010").id,
+    });
+
+    const payments = await prisma.payment.findMany({ orderBy: { reference: "asc" } });
+    expect(payments.map((payment) => payment.depositAccountId)).toEqual([
+      fixture.code("1010").id,
+      fixture.code("1000").id,
+      fixture.code("1010").id,
+    ]);
+  });
+
+  it("needs no file-wide answer when every row says where it went", async () => {
+    const staged = await stageSalesReceiptImport({
+      companyId: fixture.company.id,
+      fileName: "all-stated.xlsx",
+      bytes: await workbook(MIXED.slice(0, 2)),
+    });
+    expect(staged.validation.blankDepositCount).toBe(0);
+
+    // No depositAccountId at all, and it still imports.
+    const progress = await commitSalesReceiptChunk({
+      companyId: fixture.company.id,
+      batchId: staged.batchId,
+      accountMap: mapping(),
+      depositMap: { Bank: fixture.code("1000").id },
+    });
+    expect(progress).toMatchObject({ imported: 2, done: true });
+  });
+
+  it("refuses the file when a row would fall back on an answer nobody gave", async () => {
+    const staged = await stageSalesReceiptImport({
+      companyId: fixture.company.id,
+      fileName: "one-blank.xlsx",
+      bytes: await workbook(MIXED),
+    });
+
+    await expect(
+      commitSalesReceiptChunk({
+        companyId: fixture.company.id,
+        batchId: staged.batchId,
+        accountMap: mapping(),
+        depositMap: { Bank: fixture.code("1000").id },
+      }),
+    ).rejects.toThrow(/deposited into/i);
+    expect(await prisma.invoice.count()).toBe(0);
+  });
+
+  it("will not take an account money cannot be deposited into", async () => {
+    // 4000 is income. Naming it here is a question to answer, not a posting
+    // to make: the money has to land somewhere it can land.
+    const validation = await validateSalesReceiptRows({
+      companyId: fixture.company.id,
+      rows: (
+        await readSalesReceiptSheet({
+          bytes: await workbook([
+            ["7/5/2025", "OR-1", "WALK-IN", "Cement", "1000.00", "Sales", "Consulting Income", ""],
+          ]),
+          fileName: "x.xlsx",
+        })
+      ).rows,
+      accountMap: mapping(),
+    });
+
+    expect(validation.rows[0].planned).toBeNull();
+    expect(validation.rows[0].issues[0]).toMatchObject({
+      code: "unmappedDeposit",
+      column: "depositAccount",
+    });
+    expect(validation.errorCount).toBe(0);
+  });
+
+  it("will not credit a sale to an account that is not income", async () => {
+    // The mirror of the above, and the reason each column is matched against
+    // its own shortlist: "Cash on Hand" is a real account and a nonsense
+    // answer to what was sold.
+    const validation = await validateSalesReceiptRows({
+      companyId: fixture.company.id,
+      rows: (
+        await readSalesReceiptSheet({
+          bytes: await workbook([
+            ["7/5/2025", "OR-1", "WALK-IN", "Cement", "1000.00", "Cash on Hand", "", ""],
+          ]),
+          fileName: "x.xlsx",
+        })
+      ).rows,
+    });
+
+    expect(validation.rows[0].planned).toBeNull();
+    expect(validation.rows[0].issues[0]).toMatchObject({ code: "unmappedAccount" });
+    expect(validation.rows[0].issues[0].message).toMatch(/no income account matches/i);
+  });
+
+  it("remembers the deposit mapping too", async () => {
+    const staged = await stageSalesReceiptImport({
+      companyId: fixture.company.id,
+      fileName: "mixed.xlsx",
+      bytes: await workbook(MIXED),
+    });
+    await commit(staged.batchId, {
+      depositMap: { Bank: fixture.code("1000").id },
+      depositAccountId: fixture.code("1010").id,
+    });
+
+    const bank = await prisma.account.findUniqueOrThrow({
+      where: { id: fixture.code("1000").id },
+    });
+    expect(bank.importAliases).toContain("Bank");
+  });
+});
+
 describe("the downloadable template", () => {
   it("reads back through the parser it was built from", async () => {
     // The point of generating it from the column definitions: a template
@@ -241,6 +380,7 @@ describe("the downloadable template", () => {
     const bytes = await buildSalesReceiptTemplateWorkbook({
       customers: [{ name: "THE PICKLE FARM" }],
       accounts: [{ code: "4000", name: "Consulting Income" }],
+      depositAccounts: [{ code: "1010", name: "Cash on Hand" }],
     });
 
     const sheet = await readSalesReceiptSheet({ bytes, fileName: "template.xlsx" });

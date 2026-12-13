@@ -10,22 +10,56 @@ import { signIn } from "./helpers";
  * deposited — in place of the due date. What this is really checking is that
  * each row comes out the other side as a numbered sale that owes nothing.
  *
+ * The sheet is deliberately mixed: one row banks its takings and names the
+ * account, the other leaves DEPOSITED TO blank and falls back on the one
+ * answer given on the screen. That is the shape the column exists for.
+ *
  * The categories, names and the file carry a stamp because the import
  * deliberately remembers a mapping and warns about a file it has already
  * taken: a second run against the same database must look like a new sheet.
  */
 const stamp = Date.now().toString(36).toUpperCase();
 const CATEGORIES = [`Counter sales ${stamp}`, `Delivery fee ${stamp}`];
+const DEPOSIT = `Banked ${stamp}`;
 const CUSTOMER = `WALK-IN ${stamp}`;
 const ROWS = [
-  ["8/4/2025", `OR-001-${stamp}`, CUSTOMER, `Two sacks ${stamp}`, "1,200.00", CATEGORIES[0], ""],
-  ["8/18/2025", `OR-002-${stamp}`, CUSTOMER, `Delivery ${stamp}`, "350.00", CATEGORIES[1], ""],
+  // Banked, and the sheet says so in its own word.
+  [
+    "8/4/2025",
+    `OR-001-${stamp}`,
+    CUSTOMER,
+    `Two sacks ${stamp}`,
+    "1,200.00",
+    CATEGORIES[0],
+    DEPOSIT,
+    "",
+  ],
+  // Left blank: this one takes the account chosen on the screen.
+  [
+    "8/18/2025",
+    `OR-002-${stamp}`,
+    CUSTOMER,
+    `Delivery ${stamp}`,
+    "350.00",
+    CATEGORIES[1],
+    "",
+    "",
+  ],
 ];
 
 async function sheetBytes(): Promise<Buffer> {
   const book = new ExcelJS.Workbook();
   const sheet = book.addWorksheet("RECEIPTS");
-  sheet.addRow(["DATE", "NUM", "CUSTOMER", "DESCRIPTION", "AMOUNT", "ACCOUNT", "LINK TO FILE"]);
+  sheet.addRow([
+    "DATE",
+    "NUM",
+    "CUSTOMER",
+    "DESCRIPTION",
+    "AMOUNT",
+    "ACCOUNT",
+    "DEPOSITED TO",
+    "LINK TO FILE",
+  ]);
   for (const row of ROWS) sheet.addRow(row);
   return Buffer.from(await book.xlsx.writeBuffer());
 }
@@ -65,14 +99,25 @@ test("a spreadsheet of sales receipts is mapped once and imported as paid sales"
   await expect(page.getByText(`${CUSTOMER} (2)`)).toBeVisible();
   await expect(page.locator('main input[type="checkbox"]')).toBeChecked();
 
-  // Map each category. The deposit and method selects come after the
-  // categories, so the first two are the ones being mapped.
+  // Map each category. The selects run in page order: the two income
+  // categories, then the sheet's own deposit word, then the fallback and the
+  // payment method.
   const selects = page.locator("main select");
   for (let index = 0; index < CATEGORIES.length; index++) {
     await selects.nth(index).selectOption({ label: "4000 — Consulting Income" });
   }
-  // Where the money landed is already answered with a guess, so the button is
-  // ready as soon as the categories are mapped.
+  // Still refused: the sheet used a word for a bank account that this book has
+  // never seen, and the screen says which word it is waiting on.
+  await expect(importButton).toBeDisabled();
+  await expect(page.getByText(new RegExp(`Say which account "${DEPOSIT}" means`))).toBeVisible();
+  await expect(page.getByText(DEPOSIT, { exact: true }).first()).toBeVisible();
+  await selects
+    .nth(CATEGORIES.length)
+    .selectOption({ label: "1000 — Operating Bank Account" });
+
+  // The row that left the column blank falls back on a separate answer, which
+  // the screen has already filled in with a guess.
+  await expect(page.getByText(/1 row leaves DEPOSITED TO empty/)).toBeVisible();
   await expect(importButton).toBeEnabled();
   await importButton.click();
 

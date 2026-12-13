@@ -6,7 +6,7 @@ import { buildSalesReceiptTemplateWorkbook } from "@/lib/imports/sales-receipts"
 export async function GET() {
   const scope = await sectionScope("SALES");
 
-  const [customers, accounts] = await Promise.all([
+  const [customers, accounts, depositAccounts] = await Promise.all([
     prisma.customer.findMany({
       where: { ...scope.where, isActive: true },
       select: { name: true },
@@ -17,9 +17,22 @@ export async function GET() {
       select: { code: true, name: true },
       orderBy: { code: "asc" },
     }),
+    prisma.account.findMany({
+      where: {
+        ...scope.where,
+        isActive: true,
+        subtype: { in: ["CASH", "UNDEPOSITED_FUNDS"] },
+      },
+      select: { code: true, name: true },
+      orderBy: { code: "asc" },
+    }),
   ]);
 
-  const bytes = await buildSalesReceiptTemplateWorkbook({ customers, accounts });
+  const bytes = await buildSalesReceiptTemplateWorkbook({
+    customers,
+    accounts,
+    depositAccounts,
+  });
 
   return new Response(new Uint8Array(bytes), {
     headers: {

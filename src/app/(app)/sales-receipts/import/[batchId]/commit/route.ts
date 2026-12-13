@@ -42,7 +42,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ bat
 
   let body: {
     accountMap?: Record<string, string>;
-    depositAccountId?: string;
+    depositMap?: Record<string, string>;
+    depositAccountId?: string | null;
     method?: string;
     createCustomers?: boolean;
     dateFormat?: "MDY" | "DMY" | "ISO";
@@ -60,7 +61,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ bat
       companyId: scope.companyId,
       batchId,
       accountMap: body.accountMap ?? {},
-      depositAccountId: String(body.depositAccountId ?? ""),
+      depositMap: body.depositMap ?? {},
+      // Null where the sheet's own DEPOSITED TO column answers for every row;
+      // the commit refuses the file if anything would have fallen back on it.
+      depositAccountId: body.depositAccountId ? String(body.depositAccountId) : null,
       // A sale paid on the spot is cash unless the sheet's owner says
       // otherwise, and the select on the review screen says otherwise.
       method: method ?? "CASH",

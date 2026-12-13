@@ -44,9 +44,11 @@ import { parseSheetDate } from "./validate";
  * and is issued and settled before the row is finished, so it never shows as
  * receivable and never appears in an aging report.
  *
- * **One deposit account covers the file.** The sheet does not say where the
- * money went, so the review screen asks once, as the expense import asks what
- * each row was paid from.
+ * **Where the money went is one answer for the file, or the sheet's own.** An
+ * all-cash month needs one answer and the review screen asks for it, as the
+ * expense import asks what each row was paid from. A month where some takings
+ * were banked says so in its DEPOSITED TO column, row by row, and the blanks
+ * fall back on the one answer.
  */
 
 export type SalesReceiptIssue = {
@@ -54,13 +56,22 @@ export type SalesReceiptIssue = {
   message: string;
   severity: "error" | "warning";
   /**
-   * The two problems the preview exists to solve. Neither is a broken row:
-   * one is a category nobody has mapped yet, the other a name somebody has
-   * chosen not to create. Counting either as damage would tell somebody their
-   * file was unusable at the moment they were about to make it usable.
+   * The problems the preview exists to solve. None of them is a broken row:
+   * two are words nobody has mapped to an account yet, the third a name
+   * somebody has chosen not to create. Counting any of them as damage would
+   * tell somebody their file was unusable at the moment they were about to
+   * make it usable.
    */
-  code?: "unmappedAccount" | "unknownCustomer";
+  code?: "unmappedAccount" | "unmappedDeposit" | "unknownCustomer";
 };
+
+/** The codes above: a question still open, rather than something wrong. */
+const PENDING_CODES = ["unmappedAccount", "unmappedDeposit", "unknownCustomer"];
+
+/** True for an issue that answering a question on the review screen will clear. */
+export function isPendingIssue(issue: { code?: string | null }): boolean {
+  return Boolean(issue.code && PENDING_CODES.includes(issue.code));
+}
 
 /** One row of the sheet, understood as far as it can be. */
 export type SalesReceiptRow = {
@@ -78,6 +89,13 @@ export type SalesReceiptRow = {
     category: string;
     accountId: string;
     accountLabel: string;
+    /**
+     * Where this row's money went, where the sheet said. Null means the sheet
+     * did not say, and the one answer given on the review screen decides.
+     */
+    depositCategory: string | null;
+    depositAccountId: string | null;
+    depositAccountLabel: string | null;
     customerName: string;
     customerId: string | null;
     /** True when committing would have to create the customer. */
@@ -138,15 +156,26 @@ const text = (value: unknown): string =>
 
 const normaliseName = (value: string) => value.trim().toLowerCase().replace(/\s+/g, " ");
 
+/** A word from the sheet, and the account it was understood to mean. */
+export type SalesReceiptCategory = {
+  category: string;
+  rowCount: number;
+  accountId: string | null;
+  accountLabel: string | null;
+};
+
 export type SalesReceiptValidation = {
   rows: SalesReceiptRow[];
   /** Every distinct ACCOUNT value in the sheet, with what it resolves to. */
-  categories: {
-    category: string;
-    rowCount: number;
-    accountId: string | null;
-    accountLabel: string | null;
-  }[];
+  categories: SalesReceiptCategory[];
+  /** Every distinct DEPOSITED TO value, with what it resolves to. */
+  depositCategories: SalesReceiptCategory[];
+  /**
+   * Rows that left DEPOSITED TO blank, and so need the one answer given on
+   * the review screen. Zero means the sheet answered for every row and the
+   * screen need not ask at all.
+   */
+  blankDepositCount: number;
   /** Names in the sheet that are not customers yet, with how many rows each. */
   newCustomers: { name: string; rowCount: number }[];
   /** Rows ready to post right now. */
@@ -162,9 +191,13 @@ export type SalesReceiptValidation = {
 /**
  * Work out what each row means, and what is wrong with it.
  *
- * `accountMap` is the mapping chosen in the preview, keyed by the sheet's own
- * category text, and is consulted before the account's own name and aliases so
- * that a correction made in the preview beats whatever was saved last time.
+ * `accountMap` and `depositMap` are the mappings chosen in the preview, keyed
+ * by the sheet's own words, and are consulted before an account's own name and
+ * aliases so that a correction made in the preview beats whatever was saved
+ * last time. Each is matched against only the accounts that can answer its
+ * question — income accounts for what was sold, cash and undeposited funds for
+ * where the money went — so a word that names a real account of the wrong kind
+ * is a question to answer rather than a posting to the wrong place.
  *
  * `createCustomers` defaults to true, which is the point of the note at the
  * top of the file: a walk-in is a fact about the sale, not a decision to
@@ -181,13 +214,22 @@ export async function validateSalesReceiptRows(options: {
   }[];
   dateFormat?: "MDY" | "DMY" | "ISO";
   accountMap?: Record<string, string>;
+  /** The DEPOSITED TO words mapped to accounts, by the same rules. */
+  depositMap?: Record<string, string>;
   /** False holds back rows whose customer does not exist yet. Default true. */
   createCustomers?: boolean;
 }): Promise<SalesReceiptValidation> {
   const [accounts, customers] = await Promise.all([
     prisma.account.findMany({
       where: { companyId: options.companyId, isActive: true },
-      select: { id: true, code: true, name: true, type: true, importAliases: true },
+      select: {
+        id: true,
+        code: true,
+        name: true,
+        type: true,
+        subtype: true,
+        importAliases: true,
+      },
     }),
     prisma.customer.findMany({
       where: { companyId: options.companyId },
@@ -195,14 +237,36 @@ export async function validateSalesReceiptRows(options: {
     }),
   ]);
 
-  const accountById = new Map(accounts.map((account) => [account.id, account]));
-  const accountByKey = new Map<string, (typeof accounts)[number]>();
-  for (const account of accounts) {
-    accountByKey.set(normaliseName(account.name), account);
-    accountByKey.set(normaliseName(account.code), account);
-    accountByKey.set(normaliseName(`${account.code} ${account.name}`), account);
-    for (const alias of account.importAliases) accountByKey.set(normaliseName(alias), account);
-  }
+  type AccountRow = (typeof accounts)[number];
+
+  /**
+   * Look a word up among only the accounts that can answer the question.
+   *
+   * Matching against the whole chart would let the ACCOUNT column name a bank
+   * account and credit the sale to it — a posting that balances and is
+   * nonsense. Each column gets its own index, built from its own shortlist.
+   */
+  const indexOf = (eligible: AccountRow[]) => {
+    const byId = new Map(eligible.map((account) => [account.id, account]));
+    const byKey = new Map<string, AccountRow>();
+    for (const account of eligible) {
+      byKey.set(normaliseName(account.name), account);
+      byKey.set(normaliseName(account.code), account);
+      byKey.set(normaliseName(`${account.code} ${account.name}`), account);
+      for (const alias of account.importAliases) byKey.set(normaliseName(alias), account);
+    }
+    return (word: string, map?: Record<string, string>) => {
+      const mapped = map?.[word] ?? map?.[normaliseName(word)];
+      return mapped ? (byId.get(mapped) ?? null) : (byKey.get(normaliseName(word)) ?? null);
+    };
+  };
+
+  const findIncome = indexOf(accounts.filter((account) => account.type === "INCOME"));
+  const findDeposit = indexOf(
+    accounts.filter(
+      (account) => account.subtype === "CASH" || account.subtype === "UNDEPOSITED_FUNDS",
+    ),
+  );
 
   // A customer has no import aliases of its own, so the name is matched as it
   // is written, ignoring case and runs of spaces. Active ones win: an archived
@@ -215,12 +279,27 @@ export async function validateSalesReceiptRows(options: {
   }
 
   const rows: SalesReceiptRow[] = [];
-  const categories = new Map<
-    string,
-    { rowCount: number; accountId: string | null; accountLabel: string | null }
-  >();
+  type Seen = { rowCount: number; accountId: string | null; accountLabel: string | null };
+  const categories = new Map<string, Seen>();
+  const depositCategories = new Map<string, Seen>();
   const newCustomers = new Map<string, number>();
+  let blankDepositCount = 0;
   let total = money(0);
+
+  /** Remember a word the sheet used, and what it turned out to mean. */
+  const note = (
+    into: Map<string, Seen>,
+    word: string,
+    account: { id: string; code: string; name: string } | null,
+  ) => {
+    const seen = into.get(word) ?? { rowCount: 0, accountId: null, accountLabel: null };
+    seen.rowCount += 1;
+    if (account) {
+      seen.accountId = account.id;
+      seen.accountLabel = `${account.code} ${account.name}`;
+    }
+    into.set(word, seen);
+  };
 
   for (const row of options.rows) {
     const issues: SalesReceiptIssue[] = [];
@@ -277,35 +356,42 @@ export async function validateSalesReceiptRows(options: {
 
     // --- the sheet's category, mapped to a real income account -----------
     const category = value("account");
-    let account: { id: string; code: string; name: string } | null = null;
+    let account: AccountRow | null = null;
     if (!category) {
       issues.push({ column: "account", message: "No account", severity: "error" });
     } else {
-      const mapped =
-        options.accountMap?.[category] ?? options.accountMap?.[normaliseName(category)];
-      const resolved = mapped ? accountById.get(mapped) : accountByKey.get(normaliseName(category));
-      if (resolved) account = resolved;
-      else {
+      account = findIncome(category, options.accountMap);
+      if (!account) {
         issues.push({
           column: "account",
-          message: `No account matches "${category}" — choose one above`,
+          message: `No income account matches "${category}" — choose one above`,
           severity: "error",
           code: "unmappedAccount",
         });
       }
+      note(categories, category, account);
     }
-    if (category) {
-      const seen = categories.get(category) ?? {
-        rowCount: 0,
-        accountId: null,
-        accountLabel: null,
-      };
-      seen.rowCount += 1;
-      if (account) {
-        seen.accountId = account.id;
-        seen.accountLabel = `${account.code} ${account.name}`;
+
+    // --- where the money went --------------------------------------------
+    //
+    // Optional. Blank means the sheet did not say, and the one answer given on
+    // the review screen decides — which is the whole answer for an all-cash
+    // sheet, and why a file without this column still imports.
+    const depositCategory = value("depositAccount");
+    let depositAccount: AccountRow | null = null;
+    if (depositCategory) {
+      depositAccount = findDeposit(depositCategory, options.depositMap);
+      if (!depositAccount) {
+        issues.push({
+          column: "depositAccount",
+          message: `No cash account matches "${depositCategory}" — choose one above`,
+          severity: "error",
+          code: "unmappedDeposit",
+        });
       }
-      categories.set(category, seen);
+      note(depositCategories, depositCategory, depositAccount);
+    } else {
+      blankDepositCount += 1;
     }
 
     // --- who paid ---------------------------------------------------------
@@ -337,11 +423,7 @@ export async function validateSalesReceiptRows(options: {
     const blocked = errors.length > 0;
     // Waiting on a mapping is not the same as being wrong, so such a row still
     // counts towards the file's total and towards what is about to import.
-    const onlyPending =
-      blocked &&
-      errors.every(
-        (issue) => issue.code === "unmappedAccount" || issue.code === "unknownCustomer",
-      );
+    const onlyPending = blocked && errors.every(isPendingIssue);
     if ((!blocked || onlyPending) && amount && amount.greaterThan(0)) total = total.plus(amount);
 
     rows.push({
@@ -361,6 +443,11 @@ export async function validateSalesReceiptRows(options: {
               category,
               accountId: account.id,
               accountLabel: `${account.code} ${account.name}`,
+              depositCategory: depositCategory || null,
+              depositAccountId: depositAccount?.id ?? null,
+              depositAccountLabel: depositAccount
+                ? `${depositAccount.code} ${depositAccount.name}`
+                : null,
               customerName,
               customerId: customer?.id ?? null,
               customerIsNew: !customer,
@@ -369,18 +456,18 @@ export async function validateSalesReceiptRows(options: {
   }
 
   const realError = (row: SalesReceiptRow) =>
-    row.issues.some(
-      (issue) =>
-        issue.severity === "error" &&
-        issue.code !== "unmappedAccount" &&
-        issue.code !== "unknownCustomer",
-    );
+    row.issues.some((issue) => issue.severity === "error" && !isPendingIssue(issue));
+
+  const listed = (words: Map<string, Seen>): SalesReceiptCategory[] =>
+    [...words.entries()]
+      .map(([category, seen]) => ({ category, ...seen }))
+      .sort((a, b) => b.rowCount - a.rowCount);
 
   return {
     rows,
-    categories: [...categories.entries()]
-      .map(([category, seen]) => ({ category, ...seen }))
-      .sort((a, b) => b.rowCount - a.rowCount),
+    categories: listed(categories),
+    depositCategories: listed(depositCategories),
+    blankDepositCount,
     newCustomers: [...newCustomers.entries()]
       .map(([name, rowCount]) => ({ name, rowCount }))
       .sort((a, b) => b.rowCount - a.rowCount || a.name.localeCompare(b.name)),
@@ -464,6 +551,7 @@ export async function stageSalesReceiptImport(options: {
                 description: row.planned.description,
                 category: row.planned.category,
                 accountLabel: row.planned.accountLabel,
+                depositAccountLabel: row.planned.depositAccountLabel,
                 customerName: row.planned.customerName,
               } as Prisma.InputJsonValue)
             : undefined,
@@ -546,10 +634,16 @@ export async function commitSalesReceiptChunk(options: {
   companyId: string;
   batchId: string;
   accountMap: Record<string, string>;
+  /** The DEPOSITED TO words mapped to accounts, where the sheet has them. */
+  depositMap?: Record<string, string>;
   /** False holds back rows whose customer does not exist yet. Default true. */
   createCustomers?: boolean;
-  /** Where the money landed. One answer for the whole file. */
-  depositAccountId: string;
+  /**
+   * Where the money landed, for the rows that do not say. Needed only when
+   * some row leaves DEPOSITED TO blank — a sheet that answers for every row
+   * needs no fallback at all.
+   */
+  depositAccountId?: string | null;
   method?: PaymentMethod;
   dateFormat?: "MDY" | "DMY" | "ISO";
   userId?: string | null;
@@ -578,14 +672,20 @@ export async function commitSalesReceiptChunk(options: {
   });
   const currency = company.baseCurrency;
 
-  // Checked once, before any row is attempted: a missing deposit account is
-  // the whole file's problem, and finding it out on row one of four hundred
-  // is no better than finding it out now.
-  const deposit = await prisma.account.findFirst({
-    where: { id: options.depositAccountId, companyId: options.companyId, isActive: true },
-    select: { id: true },
-  });
-  if (!deposit) throw new PostingError("Choose the account the money was deposited into");
+  // Checked once, before any row is attempted: a deposit account that is not
+  // this company's, or not active, is the whole file's problem, and finding it
+  // out on row one of four hundred is no better than finding it out now.
+  // Whether one is needed at all is settled below, once the rows are read: a
+  // sheet whose DEPOSITED TO column answers for every row needs no fallback.
+  const fallbackDeposit = options.depositAccountId
+    ? await prisma.account.findFirst({
+        where: { id: options.depositAccountId, companyId: options.companyId, isActive: true },
+        select: { id: true },
+      })
+    : null;
+  if (options.depositAccountId && !fallbackDeposit) {
+    throw new PostingError("Choose the account the money was deposited into");
+  }
 
   // Rows that have not been imported yet, oldest first. A row the ledger has
   // already refused is left out: retrying it at the head of every chunk would
@@ -602,10 +702,16 @@ export async function commitSalesReceiptChunk(options: {
     })),
     dateFormat: options.dateFormat,
     accountMap: options.accountMap,
+    depositMap: options.depositMap,
     createCustomers: options.createCustomers,
   });
 
   const ready = validation.rows.filter((row) => row.planned);
+  // The fallback is only required if something is actually going to fall back
+  // on it. Refused here, as a whole-file problem, rather than row by row.
+  if (!fallbackDeposit && ready.some((row) => !row.planned!.depositAccountId)) {
+    throw new PostingError("Choose the account the money was deposited into");
+  }
   const slice = ready.slice(0, options.limit ?? COMMIT_CHUNK);
 
   // A customer appears on several rows and must become one record, not
@@ -702,7 +808,9 @@ export async function commitSalesReceiptChunk(options: {
         date: planned.date,
         amount: planned.amount,
         currency,
-        depositAccountId: deposit.id,
+        // The sheet's own answer where it gave one, the file-wide answer
+        // where it did not. One of the two always exists by now.
+        depositAccountId: planned.depositAccountId ?? fallbackDeposit!.id,
         method: options.method ?? "CASH",
         reference: planned.reference,
         notes: planned.receiptUrl ? `Receipt: ${planned.receiptUrl}` : null,
@@ -768,7 +876,10 @@ export async function commitSalesReceiptChunk(options: {
       },
     });
 
-    await rememberAccountAliases(options.companyId, options.accountMap);
+    await rememberAccountAliases(options.companyId, [
+      ...Object.entries(options.accountMap),
+      ...Object.entries(options.depositMap ?? {}),
+    ]);
 
     await writeAudit({
       companyId: options.companyId,
@@ -784,14 +895,20 @@ export async function commitSalesReceiptChunk(options: {
 }
 
 /**
- * Keep the mapping, so next month's sheet needs none.
+ * Keep the mappings, so next month's sheet needs none.
  *
  * Saved against the account rather than the batch: the alias is a fact about
  * what this company calls that account, and it should work for any sheet that
  * uses the same word.
+ *
+ * Both columns' answers come through here, as pairs rather than as one merged
+ * object: the same word can legitimately mean one thing in ACCOUNT and another
+ * in DEPOSITED TO — a book with a "Cash Sales" income account and a "Cash"
+ * drawer is not confused, because each column is matched against only the
+ * accounts that can answer it.
  */
-async function rememberAccountAliases(companyId: string, accountMap: Record<string, string>) {
-  for (const [category, accountId] of Object.entries(accountMap)) {
+async function rememberAccountAliases(companyId: string, pairs: [string, string][]) {
+  for (const [category, accountId] of pairs) {
     if (!category.trim()) continue;
     const account = await prisma.account.findFirst({
       where: { id: accountId, companyId },
@@ -827,6 +944,8 @@ async function rememberAccountAliases(companyId: string, accountMap: Record<stri
 export async function buildSalesReceiptTemplateWorkbook(options: {
   customers: { name: string }[];
   accounts: { code: string; name: string }[];
+  /** Cash and undeposited funds, for the DEPOSITED TO column's examples. */
+  depositAccounts?: { code: string; name: string }[];
 }): Promise<Buffer> {
   const ExcelJS = (await import("exceljs")).default;
   const workbook = new ExcelJS.Workbook();
@@ -844,6 +963,7 @@ export async function buildSalesReceiptTemplateWorkbook(options: {
   // paid for goods, one named customer paid for a service. They are meant to
   // be typed over, so they carry no totals and no formulas.
   const account = options.accounts[0]?.name ?? "Sales";
+  const deposits = options.depositAccounts ?? [];
   sheet.addRow({
     date: "8/4/2026",
     num: "OR-1001",
@@ -851,8 +971,11 @@ export async function buildSalesReceiptTemplateWorkbook(options: {
     description: "Two sacks of cement",
     amount: 1200,
     account,
+    depositAccount: deposits[0]?.name ?? "Cash on Hand",
     fileLink: "or-1001.pdf",
   });
+  // The second example leaves DEPOSITED TO blank on purpose: that is what a
+  // row looks like when the one answer on the review screen is to decide.
   sheet.addRow({
     date: "8/18/2026",
     num: "OR-1002",
@@ -860,6 +983,7 @@ export async function buildSalesReceiptTemplateWorkbook(options: {
     description: "Bookkeeping, August",
     amount: 8500,
     account: options.accounts[1]?.name ?? account,
+    depositAccount: "",
     fileLink: "",
   });
 
@@ -874,7 +998,10 @@ export async function buildSalesReceiptTemplateWorkbook(options: {
     "Each row becomes a sale with its own number and the payment that settled it the same day, so none of them shows as owing.",
   ]);
   reference.addRow([
-    "You are asked once, on the review screen, which income account each ACCOUNT word means and which account the money was deposited into.",
+    "You are asked once, on the review screen, which income account each ACCOUNT word means — and the same for each DEPOSITED TO word, where you use that column.",
+  ]);
+  reference.addRow([
+    "A row that leaves DEPOSITED TO blank takes the one account you pick on the review screen, so a sheet that is all cash need not fill the column in at all.",
   ]);
   reference.addRow([
     "A customer the books have not seen before is created as the import runs. A blank CUSTOMER cell is refused — a sale has to say whose it is.",
@@ -883,8 +1010,13 @@ export async function buildSalesReceiptTemplateWorkbook(options: {
   reference.addRow(["Customers on file"]);
   for (const customer of options.customers) reference.addRow([customer.name]);
   reference.addRow([]);
-  reference.addRow(["Income accounts", "Code"]);
+  reference.addRow(["Income accounts — for ACCOUNT", "Code"]);
   for (const entry of options.accounts) reference.addRow([entry.name, entry.code]);
+  if (deposits.length > 0) {
+    reference.addRow([]);
+    reference.addRow(["Cash accounts — for DEPOSITED TO", "Code"]);
+    for (const entry of deposits) reference.addRow([entry.name, entry.code]);
+  }
   reference.getColumn(1).width = 32;
   reference.getColumn(2).width = 14;
   reference.getColumn(3).width = 80;

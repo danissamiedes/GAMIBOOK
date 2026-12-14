@@ -49,6 +49,8 @@ export type MonthlyRow = Series & {
   code: string;
   name: string;
   subtype: AccountSubtype;
+  /** Its parent account, for the sub-account grouping on the report. */
+  parentId: string | null;
 };
 
 export type MonthlySection = Series & {
@@ -200,6 +202,7 @@ export async function profitAndLossByMonth(options: {
       code: account.code,
       name: account.name,
       subtype: account.subtype,
+      parentId: account.parentId,
       ...seriesOf(signed),
     };
   });

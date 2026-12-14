@@ -18,6 +18,7 @@ import { formatMoney } from "@/lib/currency";
 import { ConfigurationError, PostingError } from "@/lib/errors";
 import { prepareInvoiceEmail, sendEmail, stampEmailed } from "@/lib/email/send";
 import { dryRun } from "@/lib/email/gmail";
+import { withParentNames } from "@/lib/ledger/account-tree";
 import { Alert, Button, Card, DataTable, Field, Input, PageHeader, Select } from "@/components/ui";
 import { DocumentTasks } from "@/components/document-tasks";
 
@@ -52,7 +53,7 @@ export default async function InvoicePage({
         subtype: { in: ["CASH", "UNDEPOSITED_FUNDS"] },
       },
       orderBy: { code: "asc" },
-    }),
+    }).then((rows) => withParentNames(scope.companyId, rows)),
     prisma.journalEntry.findMany({
       where: { ...scope.where, sourceType: "INVOICE", sourceId: id },
       orderBy: { postedAt: "asc" },

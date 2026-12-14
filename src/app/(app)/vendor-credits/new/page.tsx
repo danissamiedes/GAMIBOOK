@@ -9,6 +9,7 @@ import { PostingError } from "@/lib/errors";
 import { parseMoney } from "@/lib/money";
 import { isoDate, parseAccountingDate, today } from "@/lib/dates";
 import { recordVendorCredit } from "@/lib/payables/vendor-credits";
+import { withParentNames } from "@/lib/ledger/account-tree";
 import { Alert, Button, Card, Field, Input, PageHeader, Select } from "@/components/ui";
 import { PARTIES, readParty } from "../party";
 
@@ -43,8 +44,8 @@ export default async function NewVendorCreditPage({
     prisma.account.findMany({
       where: { ...scope.where, isActive: true, type: "EXPENSE" },
       orderBy: { code: "asc" },
-      select: { id: true, code: true, name: true },
-    }),
+      select: { parentId: true, id: true, code: true, name: true },
+    }).then((rows) => withParentNames(scope.companyId, rows)),
   ]);
 
   const currencies = [

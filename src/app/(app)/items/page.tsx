@@ -2,6 +2,7 @@ import { pageTitle } from "@/lib/brand";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { sectionScope } from "@/lib/session-scope";
+import { withParentNames } from "@/lib/ledger/account-tree";
 import {
   Alert,
   Button,
@@ -30,7 +31,7 @@ export default async function ItemsPage({
     prisma.account.findMany({
       where: { ...scope.where, isActive: true, type: { in: ["INCOME", "EXPENSE"] } },
       orderBy: { code: "asc" },
-    }),
+    }).then((rows) => withParentNames(scope.companyId, rows)),
   ]);
 
   async function create(formData: FormData) {

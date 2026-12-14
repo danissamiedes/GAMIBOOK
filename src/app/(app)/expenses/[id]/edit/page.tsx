@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { pageTitle } from "@/lib/brand";
 import { prisma } from "@/lib/db";
 import { companyScope } from "@/lib/session-scope";
+import { withParentNames } from "@/lib/ledger/account-tree";
 import { Alert, Button, PageHeader } from "@/components/ui";
 import { ExpenseForm } from "../../expense-form";
 import { saveConsultantBill, saveVendorExpense } from "../../actions";
@@ -83,13 +84,13 @@ export default async function EditExpensePage({
     prisma.account.findMany({
       where: { ...scope.where, isActive: true, type: "EXPENSE" },
       orderBy: { code: "asc" },
-      select: { id: true, code: true, name: true },
-    }),
+      select: { parentId: true, id: true, code: true, name: true },
+    }).then((rows) => withParentNames(scope.companyId, rows)),
     prisma.account.findMany({
       where: { ...scope.where, isActive: true, subtype: { in: ["CASH", "CREDIT_CARD"] } },
       orderBy: { code: "asc" },
-      select: { id: true, code: true, name: true },
-    }),
+      select: { parentId: true, id: true, code: true, name: true },
+    }).then((rows) => withParentNames(scope.companyId, rows)),
   ]);
 
   return (

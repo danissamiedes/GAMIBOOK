@@ -18,6 +18,8 @@ export type TrialBalanceRow = {
   name: string;
   type: AccountType;
   subtype: AccountSubtype;
+  /** Its parent account, for the sub-account grouping on the report. */
+  parentId: string | null;
   debit: Money;
   credit: Money;
 };
@@ -76,6 +78,7 @@ export async function trialBalance(options: {
       name: account.name,
       type: account.type,
       subtype: account.subtype,
+      parentId: account.parentId,
       debit: net.isPositive() ? net : money(0),
       credit: net.isNegative() ? net.negated() : money(0),
     });

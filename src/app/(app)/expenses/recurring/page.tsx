@@ -16,6 +16,7 @@ import { operatingToday } from "@/lib/invoices/recurring";
 import { money, parseMoney } from "@/lib/money";
 import { formatAccountingDate, isoDate, parseAccountingDate, today } from "@/lib/dates";
 import { formatMoney } from "@/lib/currency";
+import { withParentNames } from "@/lib/ledger/account-tree";
 import {
   Alert,
   Button,
@@ -156,11 +157,11 @@ export default async function RecurringBillsPage({
       prisma.account.findMany({
         where: { ...scope.where, isActive: true, type: "EXPENSE" },
         orderBy: { code: "asc" },
-      }),
+      }).then((rows) => withParentNames(scope.companyId, rows)),
       prisma.account.findMany({
         where: { ...scope.where, isActive: true, subtype: { in: ["CASH", "CREDIT_CARD"] } },
         orderBy: { code: "asc" },
-      }),
+      }).then((rows) => withParentNames(scope.companyId, rows)),
       upcomingBills({ companyId: scope.companyId, from: today(), days: 30 }),
     ]);
 

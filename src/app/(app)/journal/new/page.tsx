@@ -12,6 +12,7 @@ import {
   type JournalEditorLine,
 } from "@/components/journal-line-editor";
 import { SYSTEM_ACCOUNTS } from "@/lib/ledger/accounts";
+import { withParentNames } from "@/lib/ledger/account-tree";
 import { Alert, Button, Card, Field, Input, PageHeader } from "@/components/ui";
 import Link from "next/link";
 
@@ -41,8 +42,8 @@ export default async function NewJournalEntryPage({
   const accounts = await prisma.account.findMany({
     where: { ...scope.where, isActive: true },
     orderBy: { code: "asc" },
-    select: { id: true, code: true, name: true },
-  });
+    select: { parentId: true, id: true, code: true, name: true },
+  }).then((rows) => withParentNames(scope.companyId, rows));
 
   const source = copy
     ? await prisma.journalEntry.findFirst({

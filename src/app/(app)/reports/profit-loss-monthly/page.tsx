@@ -11,6 +11,8 @@ import { reportRange } from "@/lib/reports/report-range";
 import { formatMoney } from "@/lib/currency";
 import { Card, EmptyState, PageHeader } from "@/components/ui";
 import { ReportControls } from "@/components/report-controls";
+import { seriesTree, totalLabel } from "@/lib/reports/tree";
+import { Fragment } from "react";
 
 export const metadata = { title: pageTitle("Profit & Loss by month") };
 
@@ -34,7 +36,8 @@ function Row({
   series: Series;
   href?: string;
   bold?: boolean;
-  indent?: boolean;
+  /** 1 for an account line, 2 for a sub-account under one. */
+  indent?: 1 | 2;
   currency: string;
   rule?: boolean;
 }) {
@@ -47,7 +50,7 @@ function Row({
       <th
         scope="row"
         className={`sticky left-0 z-10 bg-white py-1.5 text-left font-normal dark:bg-slate-950 ${
-          indent ? "pl-6" : ""
+          indent === 2 ? "pl-12" : indent ? "pl-6" : ""
         } ${bold ? "font-semibold" : ""}`}
       >
         {href ? (
@@ -152,11 +155,8 @@ export default async function ProfitLossMonthlyPage({
               <tbody>
                 {report.sections.map((section) =>
                   section.rows.length === 0 ? null : (
-                    <>
-                      <tr
-                        key={section.key}
-                        className="border-t border-slate-100 dark:border-slate-800/60"
-                      >
+                    <Fragment key={section.key}>
+                      <tr className="border-t border-slate-100 dark:border-slate-800/60">
                         <th
                           scope="colgroup"
                           className="sticky left-0 z-10 bg-white pb-1 pt-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500 dark:bg-slate-950"
@@ -165,16 +165,28 @@ export default async function ProfitLossMonthlyPage({
                         </th>
                         <td colSpan={report.months.length + 1} />
                       </tr>
-                      {section.rows.map((row) => (
-                        <Row
-                          key={row.accountId}
-                          label={`${row.code} ${row.name}`}
-                          series={row}
-                          href={drill(row.accountId)}
-                          indent
-                          currency={company.baseCurrency}
-                        />
-                      ))}
+                      {/* The parent's own line, then its sub-accounts, then
+                          the roll-up that adds them month by month. */}
+                      {seriesTree(section.rows).map(({ row, depth, total }) =>
+                        total ? (
+                          <Row
+                            key={`${row.accountId}-total`}
+                            label={totalLabel(row)}
+                            series={total}
+                            indent={1}
+                            currency={company.baseCurrency}
+                          />
+                        ) : (
+                          <Row
+                            key={row.accountId}
+                            label={`${row.code} ${row.name}`}
+                            series={row}
+                            href={drill(row.accountId)}
+                            indent={depth === 1 ? 2 : 1}
+                            currency={company.baseCurrency}
+                          />
+                        ),
+                      )}
                       <Row
                         key={`${section.key}-total`}
                         label={`Total ${section.label.toLowerCase()}`}
@@ -182,7 +194,7 @@ export default async function ProfitLossMonthlyPage({
                         currency={company.baseCurrency}
                         bold
                       />
-                    </>
+                    </Fragment>
                   ),
                 )}
 

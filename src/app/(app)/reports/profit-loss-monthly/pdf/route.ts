@@ -4,6 +4,7 @@ import { profitAndLossByMonth } from "@/lib/reports/profit-loss-by-month";
 import { brandingFor } from "@/lib/pdf/render";
 import { renderReportPdf } from "@/lib/pdf/report";
 import { fiscalYearStart, formatAccountingDate, isoDate, parseAccountingDate, today } from "@/lib/dates";
+import { seriesTree, totalLabel } from "@/lib/reports/tree";
 
 /**
  * The monthly P&L as a PDF (SPEC §12.1).
@@ -53,8 +54,12 @@ export async function GET(request: Request) {
     if (section.rows.length === 0) continue;
     boldRows.push(rows.length);
     rows.push([section.label.toUpperCase(), ...blank]);
-    for (const row of section.rows) {
-      rows.push(series(`   ${row.code} ${row.name}`, row));
+    for (const { row, depth, total } of seriesTree(section.rows)) {
+      rows.push(
+        total
+          ? series(`   ${totalLabel(row)}`, total)
+          : series(`${depth === 1 ? "      " : "   "}${row.code} ${row.name}`, row),
+      );
     }
     boldRows.push(rows.length);
     rows.push(series(`Total ${section.label.toLowerCase()}`, section));

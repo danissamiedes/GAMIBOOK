@@ -2,6 +2,8 @@ import { prisma } from "@/lib/db";
 import { sectionScope } from "@/lib/session-scope";
 import { balanceSheet } from "@/lib/reports/balance-sheet";
 import { csvResponse } from "@/lib/reports/csv";
+import type { AccountBalanceRow } from "@/lib/reports/balances";
+import { amountTree, totalLabel } from "@/lib/reports/tree";
 import { formatAccountingDate, isoDate, parseAccountingDate, today } from "@/lib/dates";
 
 export async function GET(request: Request) {
@@ -23,9 +25,23 @@ export async function GET(request: Request) {
     ["Section", "Code", "Account", "Amount"],
   ];
 
-  const addGroup = (label: string, group: { rows: { code: string; name: string; amount: { toFixed: (n: number) => string } }[]; total: { toFixed: (n: number) => string } }) => {
-    const section = label.charAt(0).toUpperCase() + label.slice(1);
-    for (const row of group.rows) rows.push([section, row.code, row.name, row.amount.toFixed(2)]);
+  // Sub-accounts follow their parent, indented, with the parent's roll-up
+  // after them. Group totals are unchanged: they still add the account lines.
+  const addRows = (section: string, accountRows: AccountBalanceRow[]) => {
+    for (const { row, depth, total } of amountTree(accountRows)) {
+      rows.push(
+        total
+          ? [section, "", totalLabel(row), total.toFixed(2)]
+          : [section, row.code, depth === 1 ? `  ${row.name}` : row.name, row.amount.toFixed(2)],
+      );
+    }
+  };
+
+  const addGroup = (
+    label: string,
+    group: { rows: AccountBalanceRow[]; total: { toFixed: (n: number) => string } },
+  ) => {
+    addRows(label.charAt(0).toUpperCase() + label.slice(1), group.rows);
     rows.push([`Total ${label}`, "", "", group.total.toFixed(2)]);
   };
 
@@ -34,9 +50,7 @@ export async function GET(request: Request) {
   if (report.assets.current.cash.rows.length > 0) {
     addGroup("cash", report.assets.current.cash);
   }
-  for (const row of report.assets.current.other.rows) {
-    rows.push(["Current assets", row.code, row.name, row.amount.toFixed(2)]);
-  }
+  addRows("Current assets", report.assets.current.other.rows);
   rows.push(["Total current assets", "", "", report.assets.current.total.toFixed(2)]);
   addGroup("Fixed assets", report.assets.fixed);
   rows.push(["Total assets", "", "", report.assets.total.toFixed(2)]);
@@ -45,7 +59,7 @@ export async function GET(request: Request) {
   addGroup("Long-term liabilities", report.liabilities.longTerm);
   rows.push(["Total liabilities", "", "", report.liabilities.total.toFixed(2)]);
   rows.push([]);
-  for (const row of report.equity.accounts) rows.push(["Equity", row.code, row.name, row.amount.toFixed(2)]);
+  addRows("Equity", report.equity.accounts);
   rows.push(["Equity", "", "Opening balance equity", report.equity.openingBalanceEquity.toFixed(2)]);
   rows.push(["Equity", "", "Retained earnings", report.equity.retainedEarnings.toFixed(2)]);
   rows.push(["Equity", "", "  of which posted to the account", report.equity.retainedEarningsPosted.toFixed(2)]);

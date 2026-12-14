@@ -15,6 +15,7 @@ import { writeAudit } from "@/lib/audit";
 import { TaskDialog } from "@/components/task-dialog";
 import { addTask } from "@/app/(app)/tasks/actions";
 import { assignableUsers } from "@/lib/tasks";
+import { withParentNames } from "@/lib/ledger/account-tree";
 
 export const metadata = { title: pageTitle("Expense") };
 
@@ -92,8 +93,8 @@ export default async function ExpensePage({
         companyId: scope.companyId,
         id: { in: [expense.expenseAccountId, expense.paymentAccountId ?? ""] },
       },
-      select: { id: true, code: true, name: true },
-    }),
+      select: { parentId: true, id: true, code: true, name: true },
+    }).then((rows) => withParentNames(scope.companyId, rows)),
     expense.customerId
       ? prisma.customer.findFirst({
           where: { id: expense.customerId, companyId: scope.companyId },

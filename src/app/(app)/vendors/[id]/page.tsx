@@ -9,6 +9,7 @@ import { PartyTabs, PartyTransactions } from "@/components/party-transactions";
 import { partyTransactionCount, partyTransactions } from "@/lib/parties/transactions";
 import { isoDate, today } from "@/lib/dates";
 import { resolvePeriod } from "@/lib/reports/date-filter";
+import { withParentNames } from "@/lib/ledger/account-tree";
 import { Alert, Button, PageHeader } from "@/components/ui";
 
 export const metadata = { title: pageTitle("Vendor") };
@@ -51,8 +52,8 @@ export default async function VendorPage({
     prisma.account.findMany({
       where: { ...scope.where, isActive: true, type: "EXPENSE" },
       orderBy: { code: "asc" },
-      select: { id: true, code: true, name: true },
-    }),
+      select: { parentId: true, id: true, code: true, name: true },
+    }).then((rows) => withParentNames(scope.companyId, rows)),
   ]);
   if (!vendor) notFound();
 

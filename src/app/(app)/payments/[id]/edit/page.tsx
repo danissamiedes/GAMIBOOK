@@ -9,6 +9,7 @@ import { money, parseMoney } from "@/lib/money";
 import { formatAccountingDate, isoDate, parseAccountingDate } from "@/lib/dates";
 import { PostingError } from "@/lib/errors";
 import { failTo } from "@/lib/fail";
+import { withParentNames } from "@/lib/ledger/account-tree";
 import { PaymentLines } from "@/components/payment-lines";
 import { Alert, Button, Card, Field, Input, PageHeader, Select } from "@/components/ui";
 
@@ -56,7 +57,7 @@ export default async function EditPaymentPage({
     prisma.account.findMany({
       where: { ...scope.where, isActive: true, subtype: { in: ["CASH", "CREDIT_CARD"] } },
       orderBy: { code: "asc" },
-    }),
+    }).then((rows) => withParentNames(scope.companyId, rows)),
     prisma.invoice.findMany({
       where: {
         ...scope.where,

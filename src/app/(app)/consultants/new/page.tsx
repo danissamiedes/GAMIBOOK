@@ -2,6 +2,7 @@ import { pageTitle } from "@/lib/brand";
 import Link from "next/link";
 import { prisma } from "@/lib/db";
 import { sectionScope } from "@/lib/session-scope";
+import { withParentNames } from "@/lib/ledger/account-tree";
 import { ConsultantForm } from "../consultant-form";
 import { Button, PageHeader } from "@/components/ui";
 
@@ -18,8 +19,8 @@ export default async function NewConsultantPage({
   const expenseAccounts = await prisma.account.findMany({
     where: { ...scope.where, isActive: true, type: "EXPENSE" },
     orderBy: { code: "asc" },
-    select: { id: true, code: true, name: true },
-  });
+    select: { parentId: true, id: true, code: true, name: true },
+  }).then((rows) => withParentNames(scope.companyId, rows));
 
   return (
     <>

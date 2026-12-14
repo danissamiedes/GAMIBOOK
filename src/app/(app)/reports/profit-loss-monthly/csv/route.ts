@@ -2,6 +2,7 @@ import { prisma } from "@/lib/db";
 import { sectionScope } from "@/lib/session-scope";
 import { profitAndLossByMonth } from "@/lib/reports/profit-loss-by-month";
 import { csvResponse } from "@/lib/reports/csv";
+import { seriesTree, totalLabel } from "@/lib/reports/tree";
 import { fiscalYearStart, formatAccountingDate, isoDate, parseAccountingDate, today } from "@/lib/dates";
 
 /**
@@ -43,8 +44,14 @@ export async function GET(request: Request) {
   ];
 
   for (const section of report.sections) {
-    for (const row of section.rows) {
-      rows.push(line(section.label, row.code, row.name, row));
+    // Sub-accounts under their parent, each with its name indented, then the
+    // parent's roll-up. The section total still adds the account lines only.
+    for (const { row, depth, total } of seriesTree(section.rows)) {
+      rows.push(
+        total
+          ? line(section.label, "", totalLabel(row), total)
+          : line(section.label, row.code, depth === 1 ? `  ${row.name}` : row.name, row),
+      );
     }
     if (section.rows.length > 0) {
       rows.push(line(`Total ${section.label}`, "", "", section));

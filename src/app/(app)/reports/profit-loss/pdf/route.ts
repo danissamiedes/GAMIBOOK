@@ -4,6 +4,7 @@ import { profitAndLoss } from "@/lib/reports/profit-loss";
 import { brandingFor } from "@/lib/pdf/render";
 import { renderReportPdf } from "@/lib/pdf/report";
 import { formatMoney } from "@/lib/currency";
+import { amountTree, totalLabel } from "@/lib/reports/tree";
 import { fiscalYearStart, formatAccountingDate, isoDate, parseAccountingDate, today } from "@/lib/dates";
 
 export async function GET(request: Request) {
@@ -24,7 +25,13 @@ export async function GET(request: Request) {
   for (const section of report.sections) {
     if (section.rows.length === 0) continue;
     rows.push([section.label.toUpperCase(), "", ""]);
-    for (const row of section.rows) rows.push([`   ${row.code}`, row.name, amount(row.amount)]);
+    for (const { row, depth, total } of amountTree(section.rows)) {
+      rows.push(
+        total
+          ? ["", `   ${totalLabel(row)}`, amount(total)]
+          : [`   ${row.code}`, depth === 1 ? `   ${row.name}` : row.name, amount(row.amount)],
+      );
+    }
     rows.push(["", `Total ${section.label.toLowerCase()}`, amount(section.total)]);
   }
   rows.push(["", "Gross profit", amount(report.grossProfit)]);

@@ -3638,3 +3638,80 @@ is invoiced on the normal screen.
 **A smaller chunk than the other imports.** `COMMIT_CHUNK` is 25 rather than
 60, because a row here is three postings rather than one. The time budget is
 the real limit either way; the count is only the ceiling on a fast day.
+
+## Parent and sub-accounts
+
+`SPEC.md` §4.1 has carried a nullable `parentId` since the first draft — "for
+sub-accounts (one level of nesting is enough)" — and nothing had ever read it.
+Six payroll accounts in a row on a P&L, with the reader adding them up in their
+head, is what it was for. It is now wired through the chart of accounts, every
+account dropdown, and the P&L — monthly column view included — the balance
+sheet and the trial balance, on screen and in both exports of each.
+
+**A parent keeps its own balance and stays postable.** The alternative — a
+parent that is only a heading — was the first thing considered and rejected,
+because it means an account that has been posted to cannot be made a parent at
+all, and that is exactly the account somebody wants to split up. "Payroll" with
+four years of postings is the reason the sub-accounts are wanted in the first
+place. So the reports print the parent's own line, then its sub-accounts, then
+a roll-up — `Total 6900 Payroll`, its own figure plus its children's. Three
+kinds of line, all labelled, none of them guessed at. The roll-up is placed by
+the shared helper rather than by each renderer, because the first cut let every
+renderer emit it beside the parent's own line and it came out *above* the
+sub-accounts it covered, which reads as a mistake in all four reports at once.
+
+**One level, and the rules exist to keep a subtotal honest.** A parent must
+have no parent of its own, and an account that already has children cannot be
+given one. Two levels doubles every question — which subtotal does a grandchild
+belong to — for a shape almost nobody keeps by hand.
+
+**A sub-account is filed with its parent: it takes the parent's type and
+subtype.** A Cost of Sales account nested under an Expense parent would land in
+the Expenses subtotal and the Cost of Sales total at once, and the two would
+disagree. So picking a parent sets those two fields rather than arguing with
+them, on the add form and on the edit screen alike — the selects are simply
+overruled. Read from the other end, the same rule means moving a parent moves
+its children: re-filing `6900 Payroll` into Cost of Sales takes `6910 Teachers`
+with it, in one transaction, and a type change is refused when a *child* has
+postings even if the parent itself has none (`typeLockedChildren`). A parent in
+one section with its children in another is a report that does not add up.
+
+**Nothing in the ledger moves, and no total changes.** A parent is a reporting
+relationship: every posting still names one account by id, `postJournalEntry`
+is untouched, and the report libraries still return flat lists and still total
+them the same way. The section totals, `Total assets`, the trial balance totals
+and the balance check are byte-identical to what they were before. All that is
+new is the ordering and one extra, clearly labelled line — which is why the
+tests assert the section total next to every roll-up they check.
+
+**A child whose parent is missing from the list is shown, not dropped.** Report
+sections are filtered — zero rows are hidden unless asked for, and cash is
+split out of current assets — so a child can find itself in a list its parent is
+not in. `treeOrder` puts it at the top level instead of losing it. A report that
+quietly drops an account because of how it was grouped is far worse than one
+that fails to indent it.
+
+**The trial balance nets its roll-up onto one side.** A parent holding 100
+debit with a child holding 40 credit prints as 60 debit, not "100 debit and 40
+credit" on one subtotal line. A trial balance states each account on one side,
+and a subtotal that states both at once reads as two accounts. Tree order is
+applied inside each account type, not across the whole table, so assets still
+come before liabilities before equity, income and expenses.
+
+**The dropdowns qualify the name instead of indenting it.** The lists an
+account is picked from are flat and often filtered, so indentation has nothing
+to hang on; `Payroll:Teachers` is what tells somebody that `6910 Teachers` is
+payroll and not an unrelated account that happens to sort there. One
+`withParentNames` call sits after each account query that feeds a picker, and
+it makes no query at all in a book that uses no sub-accounts. Three places are
+deliberately left alone: the chart of accounts, which indents properly; the
+report renderers, which have their own tree; and the import template reference
+tabs, where the names are what the importer matches a spreadsheet cell
+against, so a `Parent:` prefix would stop a sheet from importing.
+
+**The edit screen never silently un-files an account.** If the parent is
+deactivated it is still listed on that one child's select, because a select
+that omits its current value saves something different from what it shows. And
+when an account has children of its own the select is disabled — with a hidden
+field carrying the current value, since a disabled select submits nothing and
+an empty `parentId` would read as "clear the parent".

@@ -4,6 +4,7 @@ import { trialBalance } from "@/lib/ledger/reports";
 import { brandingFor } from "@/lib/pdf/render";
 import { renderReportPdf } from "@/lib/pdf/report";
 import { formatMoney } from "@/lib/currency";
+import { totalLabel, typedSidesTree } from "@/lib/reports/tree";
 import { formatAccountingDate, isoDate, parseAccountingDate, today } from "@/lib/dates";
 
 export async function GET(request: Request) {
@@ -29,7 +30,16 @@ export async function GET(request: Request) {
       { label: "Debit", width: 100, align: "right" },
       { label: "Credit", width: 100, align: "right" },
     ],
-    rows: report.rows.map((row) => [row.code, row.name, amount(row.debit), amount(row.credit)]),
+    rows: typedSidesTree(report.rows).map(({ row, depth, total }) =>
+      total
+        ? ["", totalLabel(row), amount(total.debit), amount(total.credit)]
+        : [
+            row.code,
+            depth === 1 ? `   ${row.name}` : row.name,
+            amount(row.debit),
+            amount(row.credit),
+          ],
+    ),
     totalRow: [
       "",
       "Total",

@@ -2,6 +2,7 @@ import { prisma } from "@/lib/db";
 import { sectionScope } from "@/lib/session-scope";
 import { trialBalance } from "@/lib/ledger/reports";
 import { formatAccountingDate, isoDate, parseAccountingDate, today } from "@/lib/dates";
+import { totalLabel, typedSidesTree } from "@/lib/reports/tree";
 
 /** CSV export (SPEC §12). Every report ships with one. */
 function csvCell(value: string): string {
@@ -28,13 +29,25 @@ export async function GET(request: Request) {
     [`Amounts in ${company.baseCurrency}`],
     [],
     ["Code", "Account", "Type", "Debit", "Credit"],
-    ...report.rows.map((row) => [
-      row.code,
-      row.name,
-      row.type,
-      row.debit.isZero() ? "" : row.debit.toFixed(2),
-      row.credit.isZero() ? "" : row.credit.toFixed(2),
-    ]),
+    // Sub-accounts under their parent, with the parent's netted roll-up after
+    // them. The Total row below still adds the account lines only.
+    ...typedSidesTree(report.rows).map(({ row, depth, total }) =>
+      total
+        ? [
+            "",
+            totalLabel(row),
+            row.type,
+            total.debit.isZero() ? "" : total.debit.toFixed(2),
+            total.credit.isZero() ? "" : total.credit.toFixed(2),
+          ]
+        : [
+            row.code,
+            depth === 1 ? `  ${row.name}` : row.name,
+            row.type,
+            row.debit.isZero() ? "" : row.debit.toFixed(2),
+            row.credit.isZero() ? "" : row.credit.toFixed(2),
+          ],
+    ),
     ["", "Total", "", report.totalDebit.toFixed(2), report.totalCredit.toFixed(2)],
   ];
 

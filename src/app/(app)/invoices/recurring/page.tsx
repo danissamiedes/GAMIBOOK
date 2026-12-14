@@ -15,6 +15,7 @@ import {
 import { money, parseMoney } from "@/lib/money";
 import { formatAccountingDate, isoDate, parseAccountingDate, today } from "@/lib/dates";
 import { formatMoney } from "@/lib/currency";
+import { withParentNames } from "@/lib/ledger/account-tree";
 import { DocumentLineEditor } from "@/components/document-line-editor";
 import {
   Alert,
@@ -78,7 +79,7 @@ export default async function RecurringInvoicesPage({
       prisma.account.findMany({
         where: { ...scope.where, isActive: true, type: "INCOME" },
         orderBy: { code: "asc" },
-      }),
+      }).then((rows) => withParentNames(scope.companyId, rows)),
       upcomingOccurrences({
         companyId: scope.companyId,
         from: today(),

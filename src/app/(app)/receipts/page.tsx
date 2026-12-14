@@ -18,6 +18,7 @@ import { formatMoney, SUPPORTED_CURRENCIES } from "@/lib/currency";
 import { formatAccountingDate, isoDate, parseAccountingDate, today } from "@/lib/dates";
 import { ConfigurationError, PostingError } from "@/lib/errors";
 import { failTo } from "@/lib/fail";
+import { withParentNames } from "@/lib/ledger/account-tree";
 import {
   Alert,
   Button,
@@ -80,11 +81,11 @@ export default async function ReceiptsPage({
     prisma.account.findMany({
       where: { ...scope.where, isActive: true, type: "EXPENSE" },
       orderBy: { code: "asc" },
-    }),
+    }).then((rows) => withParentNames(scope.companyId, rows)),
     prisma.account.findMany({
       where: { ...scope.where, isActive: true, subtype: { in: ["CASH", "CREDIT_CARD"] } },
       orderBy: { code: "asc" },
-    }),
+    }).then((rows) => withParentNames(scope.companyId, rows)),
   ]);
 
   const [forwarded, waitingByEmail] = await Promise.all([

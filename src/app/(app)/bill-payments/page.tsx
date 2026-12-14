@@ -20,6 +20,7 @@ import { money, parseMoney, sum } from "@/lib/money";
 import { formatAccountingDate, isoDate, parseAccountingDate, today } from "@/lib/dates";
 import { formatMoney } from "@/lib/currency";
 import { PostingError } from "@/lib/errors";
+import { withParentNames } from "@/lib/ledger/account-tree";
 import {
   Alert,
   Button,
@@ -113,7 +114,7 @@ export default async function BillPaymentsPage({
         subtype: { in: ["CASH", "CREDIT_CARD"] },
       },
       orderBy: { code: "asc" },
-    }),
+    }).then((rows) => withParentNames(scope.companyId, rows)),
   ]);
 
   // The vendor whose open documents are being listed for payment. Checked

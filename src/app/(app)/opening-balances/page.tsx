@@ -9,6 +9,7 @@ import { isBalanceSheet, SYSTEM_ACCOUNTS, TYPE_ORDER, normalBalance } from "@/li
 import { parseMoney } from "@/lib/money";
 import { formatAccountingDate, isoDate, parseAccountingDate, today } from "@/lib/dates";
 import { PostingError } from "@/lib/errors";
+import { withParentNames } from "@/lib/ledger/account-tree";
 import { Alert, Button, Card, DataTable, Field, Input, PageHeader } from "@/components/ui";
 
 export const metadata = { title: pageTitle("Opening balances") };
@@ -33,7 +34,7 @@ export default async function OpeningBalancesPage({
   const accounts = await prisma.account.findMany({
     where: { ...scope.where, isActive: true },
     orderBy: { code: "asc" },
-  });
+  }).then((rows) => withParentNames(scope.companyId, rows));
   const eligible = accounts.filter(
     (account) =>
       isBalanceSheet(account.type) &&

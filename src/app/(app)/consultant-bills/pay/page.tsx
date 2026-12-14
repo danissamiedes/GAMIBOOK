@@ -9,6 +9,7 @@ import {
 } from "@/lib/payables/bulk-pay";
 import { formatAccountingDate, isoDate, today } from "@/lib/dates";
 import { money } from "@/lib/money";
+import { withParentNames } from "@/lib/ledger/account-tree";
 import { Alert, Button, Card, EmptyState, Field, Input, PageHeader, Select } from "@/components/ui";
 import { PayPanel, type PayableRow } from "./pay-panel";
 
@@ -57,7 +58,7 @@ export default async function PayConsultantBillsPage({
     prisma.account.findMany({
       where: { ...scope.where, isActive: true, subtype: { in: ["CASH", "CREDIT_CARD"] } },
       orderBy: { code: "asc" },
-    }),
+    }).then((rows) => withParentNames(scope.companyId, rows)),
     payableConsultantDocuments({
       companyId: scope.companyId,
       consultantId: params.consultant || null,

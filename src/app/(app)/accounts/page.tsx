@@ -6,6 +6,13 @@ import { sectionScope } from "@/lib/session-scope";
 import { writeAudit } from "@/lib/audit";
 import { createDefaultChartOfAccounts, deactivateAccount } from "@/lib/ledger/chart";
 import { SUBTYPES_BY_TYPE, TYPE_ORDER, normalBalance } from "@/lib/ledger/accounts";
+import {
+  checkParent,
+  PARENT_PROBLEM_MESSAGES,
+  parentOptions,
+  treeOrder,
+  type ParentProblem,
+} from "@/lib/ledger/account-tree";
 import type { AccountSubtype, AccountType } from "@prisma/client";
 import {
   Alert,
@@ -45,11 +52,14 @@ export default async function AccountsPage({
   const scope = await sectionScope("SETTINGS");
   const { error, created, saved, restated } = await searchParams;
 
-  const accounts = await prisma.account.findMany({
-    where: scope.where,
-    orderBy: { code: "asc" },
-    include: { _count: { select: { lines: true } } },
-  });
+  const [accounts, parents] = await Promise.all([
+    prisma.account.findMany({
+      where: scope.where,
+      orderBy: { code: "asc" },
+      include: { _count: { select: { lines: true } } },
+    }),
+    parentOptions({ companyId: scope.companyId }),
+  ]);
 
   async function installDefaults() {
     "use server";
@@ -70,17 +80,32 @@ export default async function AccountsPage({
     const inner = await sectionScope("SETTINGS");
     const code = String(formData.get("code") || "").trim();
     const name = String(formData.get("name") || "").trim();
-    const type = String(formData.get("type") || "") as AccountType;
-    const subtype = String(formData.get("subtype") || "") as AccountSubtype;
+    const parentId = String(formData.get("parentId") || "").trim() || null;
 
     if (!code || !name) redirect("/accounts?error=required");
+
+    // A sub-account is filed with its parent, so the parent decides the type
+    // and the section rather than the two selects on this form.
+    const check = await checkParent({
+      companyId: inner.companyId,
+      accountId: null,
+      parentId,
+    });
+    if (!check.ok) redirect(`/accounts?error=${check.problem}`);
+    const type = check.parent
+      ? check.parent.type
+      : (String(formData.get("type") || "") as AccountType);
+    const subtype = check.parent
+      ? check.parent.subtype
+      : (String(formData.get("subtype") || "") as AccountSubtype);
+
     if (!SUBTYPES_BY_TYPE[type]?.includes(subtype)) redirect("/accounts?error=subtype");
 
     const clash = await prisma.account.findFirst({ where: { ...inner.where, code } });
     if (clash) redirect("/accounts?error=duplicate");
 
     const account = await prisma.account.create({
-      data: { companyId: inner.companyId, code, name, type, subtype },
+      data: { companyId: inner.companyId, code, name, type, subtype, parentId },
     });
     await writeAudit({
       companyId: inner.companyId,
@@ -88,7 +113,7 @@ export default async function AccountsPage({
       action: "account.created",
       entityType: "Account",
       entityId: account.id,
-      summary: `${code} ${name}`,
+      summary: check.parent ? `${code} ${name} under ${check.parent.code}` : `${code} ${name}`,
     });
     redirect("/accounts");
   }
@@ -143,7 +168,7 @@ export default async function AccountsPage({
     <>
       <PageHeader
         title="Chart of accounts"
-        description="Click a code to edit that account. System accounts are the ones the app posts to automatically — they cannot be edited or removed."
+        description="Click a code to edit that account. A sub-account sits indented under its parent and is subtotalled with it in the reports. System accounts are the ones the app posts to automatically — they cannot be edited or removed."
       />
 
       {created ? <Alert tone="success">{created} accounts created.</Alert> : null}
@@ -159,6 +184,9 @@ export default async function AccountsPage({
       {error === "required" ? <Alert tone="error">Code and name are both required.</Alert> : null}
       {error === "subtype" ? <Alert tone="error">Pick a subtype that matches the type.</Alert> : null}
       {error === "system" ? <Alert tone="error">System accounts cannot be deactivated.</Alert> : null}
+      {error && error in PARENT_PROBLEM_MESSAGES ? (
+        <Alert tone="error">{PARENT_PROBLEM_MESSAGES[error as ParentProblem]}</Alert>
+      ) : null}
 
       <div className="mt-4 grid gap-6 lg:grid-cols-[2fr_1fr]">
         <Card>
@@ -175,12 +203,15 @@ export default async function AccountsPage({
                 </h2>
                 <DataTable>
                   <tbody>
-                    {rows.map((account) => (
+                    {treeOrder(rows).map(({ row: account, depth, hasChildren }) => (
                       <tr
                         key={account.id}
                         className="border-b border-slate-100 last:border-0 dark:border-slate-800/60"
                       >
-                        <td className="w-16 py-1.5 font-mono text-xs text-slate-500">
+                        <td
+                          className="w-16 py-1.5 font-mono text-xs text-slate-500"
+                          style={depth > 0 ? { paddingLeft: "1.25rem" } : undefined}
+                        >
                           {/* The code is the handle. System accounts get plain
                               text: the app posts to them by key and every
                               other screen quotes their names, so there is
@@ -196,10 +227,18 @@ export default async function AccountsPage({
                             </Link>
                           )}
                         </td>
-                        <td className="py-1.5">
+                        {/* Both cells step in, or the indent is a quirk of the
+                            code column rather than something the eye reads as
+                            nesting. */}
+                        <td className={`py-1.5 ${depth > 0 ? "pl-5" : ""}`}>
                           <span className={account.isActive ? "" : "text-slate-400 line-through"}>
                             {account.name}
                           </span>
+                          {hasChildren ? (
+                            <span className="ml-2 text-[10px] uppercase tracking-wide text-slate-400">
+                              has sub-accounts
+                            </span>
+                          ) : null}
                           {account.isSystem ? (
                             <span className="ml-2 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-slate-600 dark:bg-slate-800 dark:text-slate-300">
                               system
@@ -258,6 +297,19 @@ export default async function AccountsPage({
                     </option>
                   )),
                 )}
+              </Select>
+            </Field>
+            <Field
+              label="Sub-account of"
+              hint="Optional. A sub-account is reported underneath its parent with a subtotal, and takes the parent's type and section — so the two choices above are ignored when one is picked."
+            >
+              <Select name="parentId" defaultValue="">
+                <option value="">Not a sub-account</option>
+                {parents.map((parent) => (
+                  <option key={parent.id} value={parent.id}>
+                    {parent.code} — {parent.name}
+                  </option>
+                ))}
               </Select>
             </Field>
             <Button type="submit">Add account</Button>

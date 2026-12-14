@@ -19,6 +19,7 @@ import { formatMoney } from "@/lib/currency";
 import { ConfigurationError, PostingError } from "@/lib/errors";
 import { prepareWorkOrderEmail, sendEmail, stampEmailed } from "@/lib/email/send";
 import { dryRun } from "@/lib/email/gmail";
+import { withParentNames } from "@/lib/ledger/account-tree";
 import { Alert, Button, Card, DataTable, Field, Input, PageHeader, Select } from "@/components/ui";
 import { DocumentTasks } from "@/components/document-tasks";
 
@@ -57,11 +58,11 @@ export default async function WorkOrderPage({
 
   const [company, accounts, paymentAccounts, entries] = await Promise.all([
     prisma.company.findFirstOrThrow({ where: { id: scope.companyId } }),
-    prisma.account.findMany({ where: scope.where, select: { id: true, code: true, name: true } }),
+    prisma.account.findMany({ where: scope.where, select: { parentId: true, id: true, code: true, name: true } }).then((rows) => withParentNames(scope.companyId, rows)),
     prisma.account.findMany({
       where: { ...scope.where, isActive: true, subtype: { in: ["CASH", "CREDIT_CARD"] } },
       orderBy: { code: "asc" },
-    }),
+    }).then((rows) => withParentNames(scope.companyId, rows)),
     prisma.journalEntry.findMany({
       where: { ...scope.where, sourceType: "WORK_ORDER", sourceId: id },
       orderBy: { postedAt: "asc" },

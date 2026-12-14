@@ -4,6 +4,8 @@ import { balanceSheet } from "@/lib/reports/balance-sheet";
 import { brandingFor } from "@/lib/pdf/render";
 import { renderReportPdf } from "@/lib/pdf/report";
 import { formatMoney } from "@/lib/currency";
+import type { AccountBalanceRow } from "@/lib/reports/balances";
+import { amountTree, totalLabel } from "@/lib/reports/tree";
 import { formatAccountingDate, isoDate, parseAccountingDate, today } from "@/lib/dates";
 
 export async function GET(request: Request) {
@@ -20,10 +22,26 @@ export async function GET(request: Request) {
     formatMoney(value.toFixed(2), company.baseCurrency);
 
   const rows: string[][] = [];
-  const group = (label: string, g: { rows: { code: string; name: string; amount: { toFixed: (n: number) => string } }[]; total: { toFixed: (n: number) => string } }) => {
+
+  // Sub-accounts under their parent, with the parent's roll-up printed after
+  // them. Every group total is unchanged — it still adds the account lines.
+  const addRows = (accountRows: AccountBalanceRow[]) => {
+    for (const { row, depth, total } of amountTree(accountRows)) {
+      rows.push(
+        total
+          ? ["", `   ${totalLabel(row)}`, amount(total)]
+          : [`   ${row.code}`, depth === 1 ? `   ${row.name}` : row.name, amount(row.amount)],
+      );
+    }
+  };
+
+  const group = (
+    label: string,
+    g: { rows: AccountBalanceRow[]; total: { toFixed: (n: number) => string } },
+  ) => {
     if (g.rows.length === 0) return;
     rows.push([label.toUpperCase(), "", ""]);
-    for (const row of g.rows) rows.push([`   ${row.code}`, row.name, amount(row.amount)]);
+    addRows(g.rows);
     rows.push(["", `Total ${label.toLowerCase()}`, amount(g.total)]);
   };
 
@@ -33,17 +51,13 @@ export async function GET(request: Request) {
     rows.push(["CURRENT ASSETS", "", ""]);
     if (report.assets.current.cash.rows.length > 0) {
       rows.push(["", "Cash", ""]);
-      for (const row of report.assets.current.cash.rows) {
-        rows.push([`   ${row.code}`, row.name, amount(row.amount)]);
-      }
+      addRows(report.assets.current.cash.rows);
       rows.push(["", "Total cash", amount(report.assets.current.cash.total)]);
     }
     if (report.assets.current.other.rows.length > 0) {
       // Named, so what follows the cash total is not read as more of it.
       if (report.assets.current.cash.rows.length > 0) rows.push(["", "Other current assets", ""]);
-      for (const row of report.assets.current.other.rows) {
-        rows.push([`   ${row.code}`, row.name, amount(row.amount)]);
-      }
+      addRows(report.assets.current.other.rows);
     }
     rows.push(["", "Total current assets", amount(report.assets.current.total)]);
   }
@@ -53,7 +67,7 @@ export async function GET(request: Request) {
   group("Long-term liabilities", report.liabilities.longTerm);
   rows.push(["", "Total liabilities", amount(report.liabilities.total)]);
   rows.push(["EQUITY", "", ""]);
-  for (const row of report.equity.accounts) rows.push([`   ${row.code}`, row.name, amount(row.amount)]);
+  addRows(report.equity.accounts);
   rows.push(["", "Opening balance equity", amount(report.equity.openingBalanceEquity)]);
   rows.push(["", "Retained earnings", amount(report.equity.retainedEarnings)]);
   rows.push([

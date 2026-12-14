@@ -4,6 +4,7 @@ import { sectionScope } from "@/lib/session-scope";
 import { trialBalance } from "@/lib/ledger/reports";
 import { formatAccountingDate, isoDate, parseAccountingDate, today } from "@/lib/dates";
 import { formatMoney } from "@/lib/currency";
+import { totalLabel, typedSidesTree } from "@/lib/reports/tree";
 import {
   Alert,
   Button,
@@ -103,32 +104,60 @@ export default async function TrialBalancePage({
               </tr>
             </thead>
             <tbody>
-              {report.rows.map((row) => (
-                <tr key={row.accountId} className="border-b border-slate-100 dark:border-slate-800/60">
-                  <td className="py-1.5 font-mono text-xs text-slate-500">{row.code}</td>
-                  <td className="py-1.5">
-                    <a
-                      className="underline decoration-dotted underline-offset-2"
-                      // ISO, not the display format: the account page parses
-                      // yyyy-mm-dd only, so mm/dd/yyyy here opened the
-                      // drill-down on a different period than the row.
-                      href={`/reports/account/${row.accountId}?${
-                        from ? `from=${isoDate(from)}&` : ""
-                      }to=${isoDate(asOf)}`}
-                    >
-                      {row.name}
-                    </a>
-                  </td>
-                  <td className="py-1.5 text-right tabular-nums">
-                    {row.debit.isZero() ? "" : formatMoney(row.debit.toFixed(2), company.baseCurrency)}
-                  </td>
-                  <td className="py-1.5 text-right tabular-nums">
-                    {row.credit.isZero()
-                      ? ""
-                      : formatMoney(row.credit.toFixed(2), company.baseCurrency)}
-                  </td>
-                </tr>
-              ))}
+              {typedSidesTree(report.rows).map(({ row, depth, total }) =>
+                total ? (
+                  /* The parent's own line and its sub-accounts are above; this
+                     nets them together. The report total below still counts
+                     the individual accounts once, not this line. */
+                  <tr
+                    key={`${row.accountId}-total`}
+                    className="border-b border-slate-100 font-medium dark:border-slate-800/60"
+                  >
+                    <td className="py-1.5" />
+                    <td className="py-1.5">{totalLabel(row)}</td>
+                    <td className="py-1.5 text-right tabular-nums">
+                      {total.debit.isZero()
+                        ? ""
+                        : formatMoney(total.debit.toFixed(2), company.baseCurrency)}
+                    </td>
+                    <td className="py-1.5 text-right tabular-nums">
+                      {total.credit.isZero()
+                        ? ""
+                        : formatMoney(total.credit.toFixed(2), company.baseCurrency)}
+                    </td>
+                  </tr>
+                ) : (
+                  <tr
+                    key={row.accountId}
+                    className="border-b border-slate-100 dark:border-slate-800/60"
+                  >
+                    <td className="py-1.5 font-mono text-xs text-slate-500">{row.code}</td>
+                    <td className={`py-1.5 ${depth === 1 ? "pl-6" : ""}`}>
+                      <a
+                        className="underline decoration-dotted underline-offset-2"
+                        // ISO, not the display format: the account page parses
+                        // yyyy-mm-dd only, so mm/dd/yyyy here opened the
+                        // drill-down on a different period than the row.
+                        href={`/reports/account/${row.accountId}?${
+                          from ? `from=${isoDate(from)}&` : ""
+                        }to=${isoDate(asOf)}`}
+                      >
+                        {row.name}
+                      </a>
+                    </td>
+                    <td className="py-1.5 text-right tabular-nums">
+                      {row.debit.isZero()
+                        ? ""
+                        : formatMoney(row.debit.toFixed(2), company.baseCurrency)}
+                    </td>
+                    <td className="py-1.5 text-right tabular-nums">
+                      {row.credit.isZero()
+                        ? ""
+                        : formatMoney(row.credit.toFixed(2), company.baseCurrency)}
+                    </td>
+                  </tr>
+                ),
+              )}
             </tbody>
             <tfoot>
               <tr className="border-t-2 border-slate-300 font-semibold dark:border-slate-700">

@@ -9,10 +9,18 @@ import { formatMoney } from "@/lib/currency";
 import type { Money } from "@/lib/money";
 import { Alert, Card, DataTable, PageHeader } from "@/components/ui";
 import { ReportControls } from "@/components/report-controls";
+import { amountTree, totalLabel } from "@/lib/reports/tree";
 
 export const metadata = { title: pageTitle("Balance Sheet") };
 
-type GroupRow = { accountId: string; code: string; name: string; amount: Money };
+type GroupRow = {
+  accountId: string;
+  code: string;
+  name: string;
+  /** Sub-accounts are listed under their parent with a roll-up. */
+  parentId: string | null;
+  amount: Money;
+};
 
 /** The account lines of a block, each drilling through to its ledger. */
 function AccountRows({
@@ -26,18 +34,30 @@ function AccountRows({
 }) {
   return (
     <>
-      {rows.map((row) => (
-        <tr key={row.accountId}>
-          <td className="py-1.5 pl-6">
-            <Link className="underline decoration-dotted underline-offset-2" href={hrefFor(row.accountId)}>
-              {row.code} {row.name}
-            </Link>
-          </td>
-          <td className="py-1.5 text-right tabular-nums">
-            {formatMoney(row.amount.toFixed(2), currency)}
-          </td>
-        </tr>
-      ))}
+      {amountTree(rows).map(({ row, depth, total }) =>
+        total ? (
+          /* The parent's own balance and its sub-accounts are above; this
+             adds them up. The group total below still counts each account
+             once. */
+          <tr key={`${row.accountId}-total`} className="font-medium">
+            <td className="py-1.5 pl-6">{totalLabel(row)}</td>
+            <td className="py-1.5 text-right tabular-nums">
+              {formatMoney(total.toFixed(2), currency)}
+            </td>
+          </tr>
+        ) : (
+          <tr key={row.accountId}>
+            <td className={`py-1.5 ${depth === 1 ? "pl-12" : "pl-6"}`}>
+              <Link className="underline decoration-dotted underline-offset-2" href={hrefFor(row.accountId)}>
+                {row.code} {row.name}
+              </Link>
+            </td>
+            <td className="py-1.5 text-right tabular-nums">
+              {formatMoney(row.amount.toFixed(2), currency)}
+            </td>
+          </tr>
+        ),
+      )}
     </>
   );
 }
@@ -211,16 +231,11 @@ export default async function BalanceSheetPage({
                 </td>
                 <td />
               </tr>
-              {report.equity.accounts.map((row) => (
-                <tr key={row.accountId}>
-                  <td className="py-1.5 pl-6">
-                    <Link className="underline decoration-dotted underline-offset-2" href={drill(row.accountId)}>
-                      {row.code} {row.name}
-                    </Link>
-                  </td>
-                  <td className="py-1.5 text-right tabular-nums">{amount(row.amount)}</td>
-                </tr>
-              ))}
+              <AccountRows
+                rows={report.equity.accounts}
+                currency={company.baseCurrency}
+                hrefFor={drill}
+              />
               <tr>
                 <td className="py-1.5 pl-6">Opening balance equity</td>
                 <td className="py-1.5 text-right tabular-nums">

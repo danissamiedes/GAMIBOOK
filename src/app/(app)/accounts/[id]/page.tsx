@@ -10,6 +10,7 @@ import {
   updateAccount,
   type AccountEditProblem,
 } from "@/lib/ledger/edit-account";
+import { parentOptions } from "@/lib/ledger/account-tree";
 import { Alert, Button, Card, Field, Input, PageHeader, Select } from "@/components/ui";
 
 export const metadata = { title: pageTitle("Edit account") };
@@ -50,12 +51,20 @@ export default async function EditAccountPage({
 
   const account = await prisma.account.findFirst({
     where: { id, ...scope.where },
-    include: { _count: { select: { lines: true } } },
+    include: { _count: { select: { lines: true, children: true } } },
   });
   if (!account) notFound();
 
   const postings = account._count.lines;
   const typeLocked = postings > 0;
+  // Empty when this account is itself a parent: one level means it cannot
+  // become a sub-account while it has children of its own.
+  const parents = await parentOptions({
+    companyId: scope.companyId,
+    accountId: account.id,
+    currentParentId: account.parentId,
+  });
+  const children = account._count.children;
 
   async function save(formData: FormData) {
     "use server";
@@ -66,6 +75,7 @@ export default async function EditAccountPage({
       description: String(formData.get("description") || ""),
       type: String(formData.get("type") || "") as AccountType,
       subtype: String(formData.get("subtype") || "") as AccountSubtype,
+      parentId: String(formData.get("parentId") || ""),
     });
 
     if (!result.ok) redirect(`/accounts/${id}?error=${result.problem}`);
@@ -151,10 +161,38 @@ export default async function EditAccountPage({
               </Select>
             </Field>
 
+            <Field
+              label="Sub-account of"
+              hint={
+                children > 0
+                  ? `This account has ${children} sub-account${children === 1 ? "" : "s"} of its own, so it cannot become one — sub-accounts go only one level deep.`
+                  : "Optional. A sub-account is reported underneath its parent with a subtotal, and takes the parent's type and section."
+              }
+            >
+              <Select
+                name="parentId"
+                defaultValue={account.parentId ?? ""}
+                disabled={children > 0}
+              >
+                <option value="">Not a sub-account</option>
+                {parents.map((parent) => (
+                  <option key={parent.id} value={parent.id}>
+                    {parent.code} — {parent.name}
+                  </option>
+                ))}
+              </Select>
+              {/* A disabled select submits nothing, and an empty parentId
+                  would read as "clear the parent" rather than "leave it". */}
+              {children > 0 ? (
+                <input type="hidden" name="parentId" value={account.parentId ?? ""} />
+              ) : null}
+            </Field>
+
             {postings > 0 ? (
               <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs leading-relaxed text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
-                Moving this account to a different section restates every period it has postings
-                in. The figures themselves do not change — where they are reported does.
+                Moving this account to a different section — or under a parent, which does the
+                same thing — restates every period it has postings in. The figures themselves do
+                not change; where they are reported does.
               </p>
             ) : null}
 

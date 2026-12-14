@@ -32,6 +32,7 @@ import {
   Pagination,
 } from "@/components/ui";
 import { pageHref, pageSummary, readPage } from "@/lib/pagination";
+import { withParentNames } from "@/lib/ledger/account-tree";
 
 export const metadata = { title: pageTitle("Match bank transactions") };
 
@@ -137,7 +138,7 @@ export default async function BankMatchPage({
             type: { in: ["EXPENSE", "INCOME"] },
           },
           orderBy: { code: "asc" },
-        }),
+        }).then((rows) => withParentNames(scope.companyId, rows)),
         prisma.invoice.findMany({
           where: {
             ...scope.where,

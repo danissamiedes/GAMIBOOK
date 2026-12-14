@@ -16,6 +16,7 @@ import { preparePurchaseOrderEmail, sendEmail, stampEmailed } from "@/lib/email/
 import { formatAccountingDate, isoDate, parseAccountingDate, today } from "@/lib/dates";
 import { formatMoney } from "@/lib/currency";
 import { ConfigurationError, PostingError } from "@/lib/errors";
+import { withParentNames } from "@/lib/ledger/account-tree";
 import { Alert, Button, Card, DataTable, Field, Input, PageHeader, Select } from "@/components/ui";
 
 export const metadata = { title: pageTitle("Purchase order") };
@@ -54,8 +55,8 @@ export default async function PurchaseOrderPage({
     prisma.account.findMany({
       where: { ...scope.where, isActive: true, type: { in: ["EXPENSE", "ASSET"] } },
       orderBy: { code: "asc" },
-      select: { id: true, code: true, name: true },
-    }),
+      select: { parentId: true, id: true, code: true, name: true },
+    }).then((rows) => withParentNames(scope.companyId, rows)),
   ]);
 
   const back = `/purchase-orders/${order.id}`;

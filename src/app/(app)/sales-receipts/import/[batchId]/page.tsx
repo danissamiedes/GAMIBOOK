@@ -11,6 +11,7 @@ import {
 import { discardBatch } from "@/lib/imports/work-orders";
 import { formatMoney } from "@/lib/currency";
 import { formatAccountingDate } from "@/lib/dates";
+import { withParentNames } from "@/lib/ledger/account-tree";
 import { Alert, Button, Card, DataTable, PageHeader } from "@/components/ui";
 import { CommitPanel } from "./commit-panel";
 
@@ -55,8 +56,8 @@ export default async function SalesReceiptImportPreviewPage({
     prisma.account.findMany({
       where: { companyId: scope.companyId, isActive: true },
       orderBy: { code: "asc" },
-      select: { id: true, code: true, name: true, type: true, subtype: true },
-    }),
+      select: { parentId: true, id: true, code: true, name: true, type: true, subtype: true },
+    }).then((rows) => withParentNames(scope.companyId, rows)),
   ]);
 
   const validation = await validateSalesReceiptRows({

@@ -7,6 +7,7 @@ import { computePurchaseOrderLine, issuePurchaseOrder } from "@/lib/payables/pur
 import { parseMoney } from "@/lib/money";
 import { isoDate, parseAccountingDate, today } from "@/lib/dates";
 import { PostingError } from "@/lib/errors";
+import { withParentNames } from "@/lib/ledger/account-tree";
 import { DocumentLineEditor } from "@/components/document-line-editor";
 import { Alert, Button, Card, EmptyState, Field, Input, PageHeader, Select } from "@/components/ui";
 
@@ -42,7 +43,7 @@ export default async function NewPurchaseOrderPage({
         type: { in: ["EXPENSE", "ASSET"] },
       },
       orderBy: { code: "asc" },
-    }),
+    }).then((rows) => withParentNames(scope.companyId, rows)),
   ]);
 
   if (vendors.length === 0) {

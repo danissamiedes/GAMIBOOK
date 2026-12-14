@@ -12,6 +12,7 @@ import { linkLabel, safeExternalUrl } from "@/lib/links";
 import { formatAccountingDate, today } from "@/lib/dates";
 import { formatMoney } from "@/lib/currency";
 import { PostingError } from "@/lib/errors";
+import { withParentNames } from "@/lib/ledger/account-tree";
 import {
   Alert,
   Button,
@@ -54,7 +55,7 @@ export default async function ExpensesPage({
     prisma.account.findMany({
       where: { ...scope.where, isActive: true, subtype: { in: ["CASH", "CREDIT_CARD"] } },
       orderBy: { code: "asc" },
-    }),
+    }).then((rows) => withParentNames(scope.companyId, rows)),
     prisma.expense.findMany({
       // Regular vendors only: a consultant's bill belongs to the Consultants
       // section, and this section must not see consultant information at all.

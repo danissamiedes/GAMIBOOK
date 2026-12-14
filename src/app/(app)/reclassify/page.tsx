@@ -6,6 +6,7 @@ import { prisma } from "@/lib/db";
 import { sectionScope } from "@/lib/session-scope";
 import { PostingError } from "@/lib/errors";
 import { findReclassifiableLines, planReclassification, LINE_LIMIT } from "@/lib/ledger/reclassify";
+import { withParentNames } from "@/lib/ledger/account-tree";
 import {
   fiscalYearStart,
   formatAccountingDate,
@@ -68,8 +69,8 @@ export default async function ReclassifyPage({
   const accounts = await prisma.account.findMany({
     where: { companyId: scope.companyId, isActive: true, isSystem: false },
     orderBy: { code: "asc" },
-    select: { id: true, code: true, name: true },
-  });
+    select: { parentId: true, id: true, code: true, name: true },
+  }).then((rows) => withParentNames(scope.companyId, rows));
 
   const to = parseAccountingDate(params.to ?? "") ?? today();
   const from =

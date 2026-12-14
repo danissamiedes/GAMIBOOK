@@ -9,6 +9,8 @@ import { formatMoney } from "@/lib/currency";
 import { money, type Money } from "@/lib/money";
 import { Card, DataTable, EmptyState, PageHeader } from "@/components/ui";
 import { ReportControls } from "@/components/report-controls";
+import { amountTree, totalLabel } from "@/lib/reports/tree";
+import { Fragment } from "react";
 
 export const metadata = { title: pageTitle("Profit & Loss") };
 
@@ -18,7 +20,7 @@ function Row({
   amount,
   priorAmount,
   href,
-  bold,
+  weight,
   indent,
   currency,
   compare,
@@ -28,15 +30,16 @@ function Row({
   amount: Money;
   priorAmount?: Money | null;
   href?: string;
-  bold?: boolean;
-  indent?: boolean;
+  weight?: "medium" | "semibold";
+  /** 1 for an account line, 2 for a sub-account under one. */
+  indent?: 1 | 2;
   currency: string;
   compare: boolean;
   percent: string;
 }) {
   return (
-    <tr className={bold ? "font-semibold" : ""}>
-      <td className={`py-1.5 ${indent ? "pl-6" : ""}`}>
+    <tr className={weight === "semibold" ? "font-semibold" : weight === "medium" ? "font-medium" : ""}>
+      <td className={`py-1.5 ${indent === 2 ? "pl-12" : indent ? "pl-6" : ""}`}>
         {href ? (
           <Link className="underline decoration-dotted underline-offset-2" href={href}>
             {label}
@@ -96,6 +99,18 @@ export default async function ProfitLossPage({
     prior?.sections.flatMap((section) => section.rows).find((row) => row.accountId === accountId)
       ?.amount ?? money(0);
 
+  /**
+   * The prior-period figure for a parent and its sub-accounts together.
+   *
+   * Built from this period's rows, like the rest of the comparison column: an
+   * account that was posted to only in the prior period has no line here at
+   * all, so there is nothing to roll it up into.
+   */
+  const priorRollUp = (rows: { accountId: string; parentId: string | null }[], parentId: string) =>
+    rows
+      .filter((row) => row.parentId === parentId)
+      .reduce<Money>((total, row) => total.plus(priorFor(row.accountId)), priorFor(parentId));
+
   const percentOfIncome = (amount: Money) =>
     current.income.isZero() ? "" : `${amount.dividedBy(current.income).times(100).toFixed(1)}%`;
 
@@ -143,26 +158,43 @@ export default async function ProfitLossPage({
             <tbody>
               {current.sections.map((section) =>
                 section.rows.length === 0 ? null : (
-                  <>
-                    <tr key={section.key} className="border-t border-slate-100 dark:border-slate-800/60">
+                  <Fragment key={section.key}>
+                    <tr className="border-t border-slate-100 dark:border-slate-800/60">
                       <td className="pt-3 pb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">
                         {section.label}
                       </td>
                       <td colSpan={compare ? 3 : 2} />
                     </tr>
-                    {section.rows.map((row) => (
-                      <Row
-                        key={row.accountId}
-                        label={`${row.code} ${row.name}`}
-                        amount={row.amount}
-                        priorAmount={priorFor(row.accountId)}
-                        href={drill(row.accountId)}
-                        indent
-                        currency={company.baseCurrency}
-                        compare={compare}
-                        percent={percentOfIncome(row.amount)}
-                      />
-                    ))}
+                    {/* A parent keeps its own line, its sub-accounts follow
+                        indented, and the roll-up closes the group — so neither
+                        number has to be worked out by hand. */}
+                    {amountTree(section.rows).map(({ row, depth, total }) =>
+                      total ? (
+                        <Row
+                          key={`${row.accountId}-total`}
+                          label={totalLabel(row)}
+                          amount={total}
+                          priorAmount={priorRollUp(section.rows, row.accountId)}
+                          indent={1}
+                          weight="medium"
+                          currency={company.baseCurrency}
+                          compare={compare}
+                          percent={percentOfIncome(total)}
+                        />
+                      ) : (
+                        <Row
+                          key={row.accountId}
+                          label={`${row.code} ${row.name}`}
+                          amount={row.amount}
+                          priorAmount={priorFor(row.accountId)}
+                          href={drill(row.accountId)}
+                          indent={depth === 1 ? 2 : 1}
+                          currency={company.baseCurrency}
+                          compare={compare}
+                          percent={percentOfIncome(row.amount)}
+                        />
+                      ),
+                    )}
                     <tr className="border-b border-slate-100 dark:border-slate-800/60">
                       <td className="py-1.5 font-medium">Total {section.label.toLowerCase()}</td>
                       <td className="py-1.5 text-right font-medium tabular-nums">
@@ -178,7 +210,7 @@ export default async function ProfitLossPage({
                       ) : null}
                       <td />
                     </tr>
-                  </>
+                  </Fragment>
                 ),
               )}
 
@@ -200,7 +232,7 @@ export default async function ProfitLossPage({
                 label="Net income"
                 amount={current.netIncome}
                 priorAmount={prior?.netIncome}
-                bold
+                weight="semibold"
                 currency={company.baseCurrency}
                 compare={compare}
                 percent={percentOfIncome(current.netIncome)}

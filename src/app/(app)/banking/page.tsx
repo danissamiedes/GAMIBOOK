@@ -8,6 +8,7 @@ import { failTo } from "@/lib/fail";
 import { ConfigurationError } from "@/lib/errors";
 import { storage, storageKeys, withStorage } from "@/lib/storage";
 import { maxImportBytes, maxImportLabel, ImportParseError } from "@/lib/imports/parse";
+import { withParentNames } from "@/lib/ledger/account-tree";
 import {
   Alert,
   Button,
@@ -54,7 +55,7 @@ export default async function BankingPage({
         subtype: { in: ["CASH", "UNDEPOSITED_FUNDS", "CREDIT_CARD"] },
       },
       orderBy: { code: "asc" },
-    }),
+    }).then((rows) => withParentNames(scope.companyId, rows)),
     prisma.importBatch.findMany({
       where: { ...scope.where, kind: "BANK" },
       orderBy: { uploadedAt: "desc" },

@@ -9,6 +9,7 @@ import { parseMoney } from "@/lib/money";
 import { isoDate, parseAccountingDate } from "@/lib/dates";
 import { PostingError } from "@/lib/errors";
 import { failTo } from "@/lib/fail";
+import { withParentNames } from "@/lib/ledger/account-tree";
 import { DocumentLineEditor } from "@/components/document-line-editor";
 import { Alert, Button, Card, Field, Input, PageHeader, Select } from "@/components/ui";
 
@@ -47,7 +48,7 @@ export default async function EditWorkOrderPage({
     prisma.account.findMany({
       where: { ...scope.where, isActive: true, type: { in: ["EXPENSE", "ASSET"] } },
       orderBy: { code: "asc" },
-    }),
+    }).then((rows) => withParentNames(scope.companyId, rows)),
   ]);
 
   if (!workOrder) notFound();

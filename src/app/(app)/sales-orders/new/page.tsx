@@ -7,6 +7,7 @@ import { computeSalesOrderLine, confirmSalesOrder } from "@/lib/invoices/sales-o
 import { parseMoney, sum } from "@/lib/money";
 import { isoDate, parseAccountingDate, today } from "@/lib/dates";
 import { PostingError } from "@/lib/errors";
+import { withParentNames } from "@/lib/ledger/account-tree";
 import { DocumentLineEditor } from "@/components/document-line-editor";
 import { Alert, Button, Card, EmptyState, Field, Input, PageHeader, Select } from "@/components/ui";
 
@@ -26,7 +27,7 @@ export default async function NewSalesOrderPage({
     prisma.account.findMany({
       where: { ...scope.where, isActive: true, type: "INCOME" },
       orderBy: { code: "asc" },
-    }),
+    }).then((rows) => withParentNames(scope.companyId, rows)),
     prisma.item.findMany({ where: { ...scope.where, isActive: true }, orderBy: { name: "asc" } }),
   ]);
 

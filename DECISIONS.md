@@ -3715,3 +3715,24 @@ that omits its current value saves something different from what it shows. And
 when an account has children of its own the select is disabled — with a hidden
 field carrying the current value, since a disabled select submits nothing and
 an empty `parentId` would read as "clear the parent".
+
+## Gross profit sits under cost of sales
+
+The P&L laid every section out in one pass and then printed gross profit,
+operating income and net income underneath the lot, so gross profit appeared
+*after* the expenses. It is not gross profit there: the number was right, the
+place was wrong, and a reader working down the page met the expenses before the
+line that is supposed to close the trade above them.
+
+The statement now reads in its proper order on both views — income, cost of
+sales, **gross profit**, expenses, **operating income**, other income and other
+expense, **net income** — on screen, in CSV and in PDF, which are four
+renderings built separately and so had the same mistake four times. Each one
+now asks for its sections by name and places the summary lines between them,
+rather than mapping the list and sweeping the subtotals to the bottom.
+
+Operating income also now appears on screen, which it never had: the figure was
+computed, exported in the CSV and printed in the PDF, but the page skipped
+straight from the expenses to gross profit. The e2e asserts the order of the
+labels on both views, because this is exactly the kind of thing that reads fine
+in a diff and wrong on the page.

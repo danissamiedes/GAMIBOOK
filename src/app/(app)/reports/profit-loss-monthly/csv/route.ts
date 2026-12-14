@@ -43,24 +43,29 @@ export async function GET(request: Request) {
     series.total.toFixed(2),
   ];
 
-  for (const section of report.sections) {
-    // Sub-accounts under their parent, each with its name indented, then the
-    // parent's roll-up. The section total still adds the account lines only.
-    for (const { row, depth, total } of seriesTree(section.rows)) {
+  // Income, cost of sales, GROSS PROFIT, expenses, OPERATING INCOME, then
+  // whatever is outside the trade — the order the statement is read in. A
+  // gross profit printed after the expenses is not gross profit.
+  const section = (key: (typeof report.sections)[number]["key"]) => {
+    const found = report.sections.find((candidate) => candidate.key === key);
+    if (!found || found.rows.length === 0) return;
+    for (const { row, depth, total } of seriesTree(found.rows)) {
       rows.push(
         total
-          ? line(section.label, "", totalLabel(row), total)
-          : line(section.label, row.code, depth === 1 ? `  ${row.name}` : row.name, row),
+          ? line(found.label, "", totalLabel(row), total)
+          : line(found.label, row.code, depth === 1 ? `  ${row.name}` : row.name, row),
       );
     }
-    if (section.rows.length > 0) {
-      rows.push(line(`Total ${section.label}`, "", "", section));
-    }
-  }
+    rows.push(line(`Total ${found.label}`, "", "", found));
+  };
 
-  rows.push([]);
+  section("INCOME");
+  section("COST_OF_SALES");
   rows.push(line("Gross profit", "", "", report.grossProfit));
+  section("EXPENSES");
   rows.push(line("Operating income", "", "", report.operatingIncome));
+  section("OTHER_INCOME");
+  section("OTHER_EXPENSE");
   rows.push(line("Net income", "", "", report.netIncome));
 
   return csvResponse(rows, `ProfitAndLossByMonth-${isoDate(from)}-to-${isoDate(to)}.csv`);

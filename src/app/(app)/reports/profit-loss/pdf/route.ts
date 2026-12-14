@@ -22,19 +22,31 @@ export async function GET(request: Request) {
     formatMoney(value.toFixed(2), company.baseCurrency);
 
   const rows: string[][] = [];
-  for (const section of report.sections) {
-    if (section.rows.length === 0) continue;
-    rows.push([section.label.toUpperCase(), "", ""]);
-    for (const { row, depth, total } of amountTree(section.rows)) {
+
+  // Income, cost of sales, GROSS PROFIT, expenses, OPERATING INCOME, then
+  // whatever is outside the trade — the order the statement is read in. A
+  // gross profit printed after the expenses is not gross profit.
+  const section = (key: (typeof report.sections)[number]["key"]) => {
+    const found = report.sections.find((candidate) => candidate.key === key);
+    if (!found || found.rows.length === 0) return;
+    rows.push([found.label.toUpperCase(), "", ""]);
+    for (const { row, depth, total } of amountTree(found.rows)) {
       rows.push(
         total
           ? ["", `   ${totalLabel(row)}`, amount(total)]
           : [`   ${row.code}`, depth === 1 ? `   ${row.name}` : row.name, amount(row.amount)],
       );
     }
-    rows.push(["", `Total ${section.label.toLowerCase()}`, amount(section.total)]);
-  }
+    rows.push(["", `Total ${found.label.toLowerCase()}`, amount(found.total)]);
+  };
+
+  section("INCOME");
+  section("COST_OF_SALES");
   rows.push(["", "Gross profit", amount(report.grossProfit)]);
+  section("EXPENSES");
+  rows.push(["", "Operating income", amount(report.operatingIncome)]);
+  section("OTHER_INCOME");
+  section("OTHER_EXPENSE");
 
   const bytes = await renderReportPdf(await brandingFor(scope.companyId), {
     title: "Profit & Loss",

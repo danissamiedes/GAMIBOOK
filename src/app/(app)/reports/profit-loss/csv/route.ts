@@ -26,25 +26,29 @@ export async function GET(request: Request) {
     ["Section", "Code", "Account", "Amount"],
   ];
 
-  for (const section of report.sections) {
-    // Sub-accounts follow their parent, each with its name indented and the
-    // parent's roll-up spelled out, so a spreadsheet shows the same grouping
-    // as the screen without anyone re-deriving it from the codes.
-    for (const { row, depth, total } of amountTree(section.rows)) {
+  // Income, cost of sales, GROSS PROFIT, expenses, OPERATING INCOME, then
+  // whatever is outside the trade — the order the statement is read in. A
+  // gross profit printed after the expenses is not gross profit.
+  const section = (key: (typeof report.sections)[number]["key"]) => {
+    const found = report.sections.find((candidate) => candidate.key === key);
+    if (!found || found.rows.length === 0) return;
+    for (const { row, depth, total } of amountTree(found.rows)) {
       rows.push(
         total
-          ? [section.label, "", totalLabel(row), total.toFixed(2)]
-          : [section.label, row.code, depth === 1 ? `  ${row.name}` : row.name, row.amount.toFixed(2)],
+          ? [found.label, "", totalLabel(row), total.toFixed(2)]
+          : [found.label, row.code, depth === 1 ? `  ${row.name}` : row.name, row.amount.toFixed(2)],
       );
     }
-    if (section.rows.length > 0) {
-      rows.push([`Total ${section.label}`, "", "", section.total.toFixed(2)]);
-    }
-  }
+    rows.push([`Total ${found.label}`, "", "", found.total.toFixed(2)]);
+  };
 
-  rows.push([]);
+  section("INCOME");
+  section("COST_OF_SALES");
   rows.push(["Gross profit", "", "", report.grossProfit.toFixed(2)]);
+  section("EXPENSES");
   rows.push(["Operating income", "", "", report.operatingIncome.toFixed(2)]);
+  section("OTHER_INCOME");
+  section("OTHER_EXPENSE");
   rows.push(["Net income", "", "", report.netIncome.toFixed(2)]);
 
   return csvResponse(rows, `ProfitAndLoss-${isoDate(from)}-to-${isoDate(to)}.csv`);

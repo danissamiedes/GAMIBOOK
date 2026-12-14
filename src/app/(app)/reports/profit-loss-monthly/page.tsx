@@ -105,6 +105,60 @@ export default async function ProfitLossMonthlyPage({
 
   const empty = report.sections.every((section) => section.rows.length === 0);
 
+  /**
+   * One section of the statement, or nothing when it has no rows.
+   *
+   * Lifted out of the table so the sections can be laid out in the order a
+   * P&L is read — gross profit directly under cost of sales, operating income
+   * under expenses — rather than being mapped in a block with every subtotal
+   * swept to the bottom.
+   */
+  const sectionBlock = (key: (typeof report.sections)[number]["key"]) => {
+    const section = report.sections.find((candidate) => candidate.key === key);
+    if (!section || section.rows.length === 0) return null;
+    return (
+      <Fragment key={section.key}>
+        <tr className="border-t border-slate-100 dark:border-slate-800/60">
+          <th
+            scope="colgroup"
+            className="sticky left-0 z-10 bg-white pb-1 pt-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500 dark:bg-slate-950"
+          >
+            {section.label}
+          </th>
+          <td colSpan={report.months.length + 1} />
+        </tr>
+        {/* The parent's own line, then its sub-accounts, then the roll-up
+            that adds them month by month. */}
+        {seriesTree(section.rows).map(({ row, depth, total }) =>
+          total ? (
+            <Row
+              key={`${row.accountId}-total`}
+              label={totalLabel(row)}
+              series={total}
+              indent={1}
+              currency={company.baseCurrency}
+            />
+          ) : (
+            <Row
+              key={row.accountId}
+              label={`${row.code} ${row.name}`}
+              series={row}
+              href={drill(row.accountId)}
+              indent={depth === 1 ? 2 : 1}
+              currency={company.baseCurrency}
+            />
+          ),
+        )}
+        <Row
+          label={`Total ${section.label.toLowerCase()}`}
+          series={section}
+          currency={company.baseCurrency}
+          bold
+        />
+      </Fragment>
+    );
+  };
+
   return (
     <>
       <PageHeader
@@ -153,51 +207,12 @@ export default async function ProfitLossMonthlyPage({
                 </tr>
               </thead>
               <tbody>
-                {report.sections.map((section) =>
-                  section.rows.length === 0 ? null : (
-                    <Fragment key={section.key}>
-                      <tr className="border-t border-slate-100 dark:border-slate-800/60">
-                        <th
-                          scope="colgroup"
-                          className="sticky left-0 z-10 bg-white pb-1 pt-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500 dark:bg-slate-950"
-                        >
-                          {section.label}
-                        </th>
-                        <td colSpan={report.months.length + 1} />
-                      </tr>
-                      {/* The parent's own line, then its sub-accounts, then
-                          the roll-up that adds them month by month. */}
-                      {seriesTree(section.rows).map(({ row, depth, total }) =>
-                        total ? (
-                          <Row
-                            key={`${row.accountId}-total`}
-                            label={totalLabel(row)}
-                            series={total}
-                            indent={1}
-                            currency={company.baseCurrency}
-                          />
-                        ) : (
-                          <Row
-                            key={row.accountId}
-                            label={`${row.code} ${row.name}`}
-                            series={row}
-                            href={drill(row.accountId)}
-                            indent={depth === 1 ? 2 : 1}
-                            currency={company.baseCurrency}
-                          />
-                        ),
-                      )}
-                      <Row
-                        key={`${section.key}-total`}
-                        label={`Total ${section.label.toLowerCase()}`}
-                        series={section}
-                        currency={company.baseCurrency}
-                        bold
-                      />
-                    </Fragment>
-                  ),
-                )}
-
+                {/* Income, cost of sales, GROSS PROFIT, expenses, OPERATING
+                    INCOME, then whatever is outside the trade — the order the
+                    statement is read in. A gross profit printed after the
+                    expenses is not gross profit. */}
+                {sectionBlock("INCOME")}
+                {sectionBlock("COST_OF_SALES")}
                 <Row
                   label="Gross profit"
                   series={report.grossProfit}
@@ -205,12 +220,16 @@ export default async function ProfitLossMonthlyPage({
                   bold
                   rule
                 />
+                {sectionBlock("EXPENSES")}
                 <Row
                   label="Operating income"
                   series={report.operatingIncome}
                   currency={company.baseCurrency}
                   bold
+                  rule
                 />
+                {sectionBlock("OTHER_INCOME")}
+                {sectionBlock("OTHER_EXPENSE")}
                 <Row
                   label="Net income"
                   series={report.netIncome}

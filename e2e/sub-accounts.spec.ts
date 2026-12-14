@@ -17,10 +17,12 @@ test("a sub-account is filed under its parent and subtotalled with it", async ({
   await signIn(page, "owner@example.com");
   await page.goto("/accounts");
 
-  // Codes of our own, so the test never depends on seed data it mutates.
-  const stamp = Date.now() % 800;
-  const parentCode = String(8100 + stamp);
-  const childCode = String(8900 + stamp);
+  // Codes of our own, so the test never depends on seed data it mutates —
+  // and random, so a re-run against the same database does not land on the
+  // accounts the last run made and post to them twice.
+  const stamp = String(Math.floor(Math.random() * 1_000_000)).padStart(6, "0");
+  const parentCode = `81${stamp}`;
+  const childCode = `91${stamp}`;
 
   await page.locator('input[name="code"]').fill(parentCode);
   await page.locator('input[name="name"]').fill("Payroll E2E");
@@ -71,9 +73,9 @@ test("the P&L prints the parent, the sub-account and a roll-up", async ({ page }
 
   await signIn(page, "owner@example.com");
 
-  const stamp = (Date.now() % 700) + 100;
-  const parentCode = String(8200 + stamp);
-  const childCode = String(8600 + stamp);
+  const stamp = String(Math.floor(Math.random() * 1_000_000)).padStart(6, "0");
+  const parentCode = `82${stamp}`;
+  const childCode = `92${stamp}`;
 
   await page.goto("/accounts");
   await page.locator('input[name="code"]').fill(parentCode);
@@ -127,6 +129,21 @@ test("the P&L prints the parent, the sub-account and a roll-up", async ({ page }
 
   const rollUp = page.locator("tr", { hasText: `Total ${parentCode} Payroll Report` }).first();
   await expect(rollUp).toContainText("350.00");
+
+  // And the statement reads in the right order: gross profit closes the cost
+  // of sales, not the expenses. Both views, since they are built separately.
+  for (const path of ["/reports/profit-loss", "/reports/profit-loss-monthly"]) {
+    await page.goto(path);
+    const labels = await page
+      .locator("tbody tr")
+      .evaluateAll((trs) => trs.map((tr) => tr.children[0]?.textContent?.trim() ?? ""));
+    const at = (label: string) => labels.findIndex((text) => text === label);
+    expect(at("Total cost of sales")).toBeGreaterThan(-1);
+    expect(at("Gross profit")).toBe(at("Total cost of sales") + 1);
+    expect(at("Gross profit")).toBeLessThan(at("Total expenses"));
+    expect(at("Operating income")).toBe(at("Total expenses") + 1);
+    expect(at("Net income")).toBe(labels.length - 1);
+  }
 
   await page.screenshot({
     path: "/tmp/claude-0/-home-user-GAMIBOOK/be7517e0-545d-576f-9716-dd3de778d1b9/scratchpad/sub-accounts-pl.png",

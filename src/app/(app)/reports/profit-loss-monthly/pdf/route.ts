@@ -50,11 +50,15 @@ export async function GET(request: Request) {
   const ruledRows: number[] = [];
   const blank = Array.from({ length: report.months.length + 1 }, () => "");
 
-  for (const section of report.sections) {
-    if (section.rows.length === 0) continue;
+  // Income, cost of sales, GROSS PROFIT, expenses, OPERATING INCOME, then
+  // whatever is outside the trade — the order the statement is read in. A
+  // gross profit printed after the expenses is not gross profit.
+  const section = (key: (typeof report.sections)[number]["key"]) => {
+    const found = report.sections.find((candidate) => candidate.key === key);
+    if (!found || found.rows.length === 0) return;
     boldRows.push(rows.length);
-    rows.push([section.label.toUpperCase(), ...blank]);
-    for (const { row, depth, total } of seriesTree(section.rows)) {
+    rows.push([found.label.toUpperCase(), ...blank]);
+    for (const { row, depth, total } of seriesTree(found.rows)) {
       rows.push(
         total
           ? series(`   ${totalLabel(row)}`, total)
@@ -62,17 +66,22 @@ export async function GET(request: Request) {
       );
     }
     boldRows.push(rows.length);
-    rows.push(series(`Total ${section.label.toLowerCase()}`, section));
-  }
+    rows.push(series(`Total ${found.label.toLowerCase()}`, found));
+  };
 
-  for (const [label, line] of [
-    ["Gross profit", report.grossProfit],
-    ["Operating income", report.operatingIncome],
-  ] as const) {
+  const summary = (label: string, value: Parameters<typeof series>[1]) => {
     boldRows.push(rows.length);
     ruledRows.push(rows.length);
-    rows.push(series(label, line));
-  }
+    rows.push(series(label, value));
+  };
+
+  section("INCOME");
+  section("COST_OF_SALES");
+  summary("Gross profit", report.grossProfit);
+  section("EXPENSES");
+  summary("Operating income", report.operatingIncome);
+  section("OTHER_INCOME");
+  section("OTHER_EXPENSE");
 
   const bytes = await renderReportPdf(await brandingFor(scope.companyId), {
     title: "Profit & Loss by month",

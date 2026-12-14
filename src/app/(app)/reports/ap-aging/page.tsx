@@ -1,8 +1,8 @@
 import { pageTitle } from "@/lib/brand";
 import Link from "next/link";
-import type { VendorKind } from "@prisma/client";
+import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
-import { companyScope } from "@/lib/session-scope";
+import { apAgingAccess } from "@/lib/payables/aging-access";
 import { apAging, apBucketValues } from "@/lib/payables/aging";
 import { agingBucketLabels } from "@/lib/invoices/aging";
 import { formatAccountingDate, isoDate, parseAccountingDate, today } from "@/lib/dates";
@@ -36,33 +36,19 @@ export default async function ApAgingPage({
 }: {
   searchParams: Promise<{ asOf?: string; kind?: string; vendor?: string }>;
 }) {
-  const scope = await companyScope();
-  scope.requireRole("OWNER", "BOOKKEEPER");
-
-  const seesConsultants = scope.hasSection("CONSULTANTS");
-  const seesVendors = scope.hasSection("VENDORS");
-  if (!seesConsultants && !seesVendors) {
-    const { redirect } = await import("next/navigation");
-    redirect("/no-access?section=VENDORS");
-  }
-
   const params = await searchParams;
+
+  // Who sees which side is decided in one place, shared with the CSV and PDF
+  // routes, so an export cannot be wider than the screen.
+  const access = await apAgingAccess(params.kind);
+  if (!access) redirect("/no-access?section=VENDORS");
+  const { companyId, kind, seesConsultants, seesVendors } = access;
+
   const asOf = parseAccountingDate(params.asOf ?? "") ?? today();
 
-  // A viewer who holds only one side is pinned to it, whatever the URL says.
-  const requested =
-    params.kind === "CONSULTANT" || params.kind === "REGULAR"
-      ? params.kind
-      : null;
-  const kind: VendorKind | null = !seesConsultants
-    ? "REGULAR"
-    : !seesVendors
-      ? "CONSULTANT"
-      : (requested as VendorKind | null);
-
   const [company, full] = await Promise.all([
-    prisma.company.findFirstOrThrow({ where: { id: scope.companyId } }),
-    apAging({ companyId: scope.companyId, asOf, kind }),
+    prisma.company.findFirstOrThrow({ where: { id: companyId } }),
+    apAging({ companyId, asOf, kind }),
   ]);
 
   // One vendor at a time lists everything; the whole report names only the
@@ -79,6 +65,8 @@ export default async function ApAgingPage({
 
   const labels = agingBucketLabels();
   const canSwitch = seesConsultants && seesVendors;
+  // The exports follow whichever side is on screen.
+  const kindQuery = kind ? `&kind=${kind}` : "";
 
   return (
     <>
@@ -106,6 +94,19 @@ export default async function ApAgingPage({
             <input type="hidden" name="kind" value={kind ?? ""} />
           ) : null}
           <Button type="submit">Update</Button>
+          <a href={`/reports/ap-aging/csv?asOf=${isoDate(asOf)}${kindQuery}`}>
+            <Button variant="secondary" type="button">
+              Export CSV
+            </Button>
+          </a>
+          <a
+            href={`/reports/ap-aging/pdf?asOf=${isoDate(asOf)}${kindQuery}`}
+            target="_blank"
+          >
+            <Button variant="secondary" type="button">
+              PDF
+            </Button>
+          </a>
         </form>
         {canSwitch ? (
           <div className="mt-3 flex flex-wrap gap-2">

@@ -424,6 +424,7 @@ model Company {
   billPayments              BillPayment[]
   recurringInvoiceTemplates RecurringInvoiceTemplate[]
   recurringBillTemplates    RecurringBillTemplate[]
+  reportSchedules           ReportSchedule[]
   bankReconciliations       BankReconciliation[]
   receiptUploads            ReceiptUpload[]
   inboxMessages             InboxMessage[]
@@ -2429,4 +2430,96 @@ model VendorCreditApplication {
 
   @@index([vendorCreditId])
   @@index([expenseId])
+}
+
+/// Which statement a scheduled email carries. Four, deliberately: the two
+/// statements somebody outside the business asks for, and the two agings
+/// somebody inside it has to act on.
+enum ScheduledReportKind {
+  PROFIT_LOSS
+  BALANCE_SHEET
+  AR_AGING
+  AP_AGING
+}
+
+enum ReportScheduleRunStatus {
+  SENT
+  FAILED
+  /// Nothing was sent, and why is on the run: no recipients, no email
+  /// connection, the schedule is past its end date.
+  SKIPPED
+}
+
+/// A set of reports mailed on a schedule (SPEC §12, §10).
+///
+/// This is the one scheduled job that sends mail to people outside the
+/// company, and it is allowed to because a person wrote the address down and
+/// can see it on the schedule. Documents still do not send themselves: an
+/// invoice reaches a customer only when somebody presses the button. A report
+/// is a statement of what the books already say, and the whole point of this
+/// is that nobody has to remember to export it on the first of the month.
+model ReportSchedule {
+  id        String @id @default(cuid())
+  companyId String
+  /// Names it in the list — "Kasagami monthly pack", not "P&L".
+  name      String
+
+  /// What goes in the email. At least one; order follows the enum.
+  reports ScheduledReportKind[]
+
+  /// The period each report covers, from the same list the report screens
+  /// offer — one resolver, one meaning (see lib/reports/date-filter.ts).
+  periodKey  String    @default("lastMonth")
+  /// Only read when periodKey is "custom": fixed dates that do not move.
+  customFrom DateTime? @db.Date
+  customTo   DateTime? @db.Date
+
+  /// The same schedule shape as a recurring invoice, so the date arithmetic
+  /// is shared rather than written a second time.
+  frequency   RecurringFrequency
+  dayOfMonth  Int?
+  dayOfWeek   Int?
+  monthOfYear Int?
+
+  startDate   DateTime  @db.Date
+  endDate     DateTime? @db.Date
+  nextRunDate DateTime  @db.Date
+  lastRunDate DateTime? @db.Date
+
+  /// Typed by hand, and shown in full on the schedule list: a figure leaving
+  /// the building on a timer should never be a surprise to the person who
+  /// set it up.
+  toAddresses String[]
+  ccAddresses String[]
+  /// Optional overrides. Null means the built subject and no covering note.
+  subject     String?
+  message     String?
+
+  isPaused        Boolean @default(false)
+  createdByUserId String?
+
+  company Company             @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  runs    ReportScheduleRun[]
+
+  @@index([companyId])
+  @@index([nextRunDate])
+}
+
+/// One row per (schedule, scheduled date). The unique constraint is what
+/// stops a client being mailed their P&L twice because the cron fired twice.
+model ReportScheduleRun {
+  id            String                  @id @default(cuid())
+  scheduleId    String
+  scheduledDate DateTime                @db.Date
+  status        ReportScheduleRunStatus
+  /// The row in the email log, when something was actually sent.
+  emailLogId    String?
+  /// Why nothing was sent, or what the send failed with.
+  reason        String?
+  createdAt     DateTime                @default(now())
+
+  schedule ReportSchedule @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+
+  @@unique([scheduleId, scheduledDate])
+  @@index([scheduleId, createdAt])
 }

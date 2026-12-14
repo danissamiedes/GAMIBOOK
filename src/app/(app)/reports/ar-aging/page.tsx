@@ -74,6 +74,11 @@ export default async function ArAgingPage({
               Export CSV
             </Button>
           </a>
+          <a href={`/reports/ar-aging/pdf?asOf=${isoDate(asOf)}`} target="_blank">
+            <Button variant="secondary" type="button">
+              PDF
+            </Button>
+          </a>
         </form>
       </Card>
 

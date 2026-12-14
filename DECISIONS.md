@@ -3736,3 +3736,68 @@ computed, exported in the CSV and printed in the PDF, but the page skipped
 straight from the expenses to gross profit. The e2e asserts the order of the
 labels on both views, because this is exactly the kind of thing that reads fine
 in a diff and wrong on the page.
+
+## Reports go out by email on a schedule; documents still do not
+
+A book's owner should not have to remember to export a profit and loss on the
+first of the month. So a schedule now does it: a named set of reports, a
+period, a cadence and a list of addresses, mailed from the books.
+
+This is the **only** scheduled job in the application that sends mail outside
+the company, and the distinction it rests on is worth writing down. A document
+is a demand — an invoice or a work order says what somebody owes and starts a
+clock — and a timer must never create one of those, which is why the drain and
+reminder jobs were taken back out and why the module comment on the scheduler
+used to say that nothing there emails anyone. That comment is now wrong as
+written, so it has been rewritten rather than quietly left to rot: reports are
+mailed, documents are not. A report restates what the books already say, it
+creates no obligation, and it cannot be a second copy of something a customer
+has already received.
+
+**The recipients are typed by hand and printed back in full.** Any address,
+with no requirement that it belong to a customer or a user — a client, their
+accountant, a bank. The screen never summarises the list as "3 recipients" and
+never hides it behind a link, and the audit entry records the addresses too,
+because who a report was set to go to is exactly what somebody will want to
+know in six months.
+
+**The period is per schedule, from the same list the report screens offer.**
+"Last Month" in a scheduled email and "Last Month" on screen resolve through
+one function against one financial year, so the two cannot disagree. How often
+it sends and what it covers are separate choices: a weekly email of the
+year-to-date is a perfectly reasonable thing to want.
+
+**`nextRunDate` advances even when the send fails.** Mailing a client the same
+statement twice is worse than not mailing it at all. A failure is recorded
+against the schedule with its reason, where somebody can read it and send the
+copy by hand with the "Send now" button. The same reasoning covers a schedule
+that has been dormant for months: only the most recent date is sent, and the
+ones in between are recorded as skipped, rather than posting a client five
+statements in one morning.
+
+**Idempotency is the unique row on (schedule, date), claimed before a single
+PDF is rendered.** The claim and the advance happen in one transaction, as they
+do for recurring invoices; a concurrent run loses the race and does nothing.
+The claim is written as `FAILED` with a reason and updated afterwards, so a
+crash between claiming and sending reads as a failure rather than as a success
+or as nothing at all.
+
+**The layouts moved into `lib/reports/documents.ts`.** The gross-profit bug
+above existed in four copies because four renderers each built the statement
+themselves. A scheduled email would have been a fifth. One builder per report
+now returns the PDF and the figures worth saying out loud, and the export
+buttons call it too, so the attachment on an email and the file behind the
+button cannot drift.
+
+**The figures are in the body as well as the attachment.** A PDF nobody opens
+on a phone is a report nobody read, so net income, total assets and the total
+overdue are written into the plain-text message.
+
+**A/P aging gained the exports it never had, and they respect sections.** Which
+side of payables a viewer sees is decided by their sections rather than by a
+dropdown, and an export route that forgot the filter would hand a
+consultants-only user the whole ledger. That rule now lives once, in
+`lib/payables/aging-access.ts`, shared by the page, the CSV and the PDF. A
+filtered aging prints no tie-out note at all rather than a reassuring one: it
+is a subset of the control account by design, so the check was never run, and
+silence is honest where a false all-clear is not.

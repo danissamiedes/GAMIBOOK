@@ -146,6 +146,13 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
         // Correcting the coding is reporting work: it is done by whoever
         // reads the accounts, not by whoever typed the document (SPEC §18).
         scope.hasSection("REPORTS") && { href: "/reclassify", label: "Reclassify" },
+        // Owners and bookkeepers only — the page says so too. Setting up mail
+        // that leaves the building on a timer is not a viewing right.
+        scope.hasSection("REPORTS") &&
+          scope.hasRole("OWNER", "BOOKKEEPER") && {
+            href: "/reports/schedules",
+            label: "Email schedules",
+          },
       ]),
     },
     {

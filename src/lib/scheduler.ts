@@ -5,16 +5,26 @@ import { runBankAutoLink } from "@/lib/bank/auto-link";
 import { runInboxPoll } from "@/lib/receipts/inbox";
 import { pruneRateLimits } from "@/lib/rate-limit";
 import { expireStaleHolds } from "@/lib/bookings/expire";
+import { runReportSchedules } from "@/lib/reports/schedules";
 
 /**
- * In-process scheduler (SPEC §7.2, §8.2a, §9): the stale-shift auto-close,
- * the two recurring runs, and the bank auto-link.
+ * In-process scheduler (SPEC §7.2, §8.2a, §9, §12): the stale-shift
+ * auto-close, the two recurring runs, the bank auto-link and the scheduled
+ * report emails.
  *
- * **Nothing here emails a document to anyone outside the company.** A work
- * order or an invoice reaches a consultant or a customer only because a person
+ * **No job here sends a document to anyone outside the company.** A work order
+ * or an invoice reaches a consultant or a customer only because a person
  * pressed a button for it. That rule is the whole reason the drain job and the
  * reminder job were taken back out: a scheduled sender turned a batch nobody
  * had finished into a second copy of mail that had already gone.
+ *
+ * `report-schedules` is the one job that sends mail at all, and it sends
+ * reports — never a document. The distinction is the point. A document is a
+ * demand: it says what somebody owes and starts a clock. A report is a
+ * statement of what the books already say, addressed to people a person typed
+ * in by hand and can read back on the schedule screen. Nothing it mails
+ * creates an obligation, and nothing it mails can be a second copy of a
+ * document somebody already received.
  *
  * The recurring runs record documents; they do not send them. The auto-link
  * touches nothing outside the ledger.
@@ -79,6 +89,15 @@ export const JOBS: Job[] = [
     name: "expire-stale-holds",
     everyMinutes: 5,
     run: () => expireStaleHolds(),
+  },
+  {
+    // Reports by email (SPEC §12). Hourly for the same reason as the recurring
+    // runs: "06:00" is 06:00 in each company's own operating zone. The unique
+    // row per (schedule, date) is what makes a second pass harmless, and a
+    // schedule that missed several dates sends the latest one only.
+    name: "report-schedules",
+    everyMinutes: 60,
+    run: () => runReportSchedules(),
   },
   {
     // Housekeeping. Nothing depends on it — an expired window is ignored

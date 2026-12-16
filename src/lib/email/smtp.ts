@@ -97,7 +97,24 @@ function describe(error: unknown, host?: string): string {
   const code = (error as { code?: string } | null)?.code;
 
   if (code === "EAUTH" || /invalid login|authentication fail|535/i.test(raw)) {
-    return "The server refused that username and password. Titan and Outlook often need the full email address as the username.";
+    // The connection and TLS both succeeded, so the settings above are right
+    // and only the credentials are wrong. Worth saying, because the obvious
+    // reading of "refused" is that something here is misconfigured.
+    //
+    // The alias case is named first and deliberately: it is the usual cause
+    // with Titan and Google Workspace, and it is the one nobody guesses. An
+    // alias has no password of its own and cannot sign in, so a correct
+    // password typed against one fails exactly like a wrong password typed
+    // against a mailbox. The earlier wording suggested using the full address
+    // as the username, which is advice somebody who has already done that
+    // cannot act on.
+    return (
+      "The server accepted the connection but refused that username and password. " +
+      "Most often the address is an alias rather than a real mailbox — an alias has " +
+      "no password and cannot sign in, so it has to be converted to a mailbox first. " +
+      "Otherwise: use the mailbox's own password, not the one for the control panel " +
+      "that manages it, and give the full email address as the username."
+    );
   }
   // Every way a name lookup can fail lands here. EBUSY and EAI_AGAIN are the
   // resolver giving up rather than answering "no such host", but from the

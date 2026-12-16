@@ -2523,3 +2523,56 @@ model ReportScheduleRun {
   @@unique([scheduleId, scheduledDate])
   @@index([scheduleId, createdAt])
 }
+
+/// Where a website enquiry has got to. Deliberately three states: a lead is
+/// either untouched, being talked to, or finished with.
+enum EnquiryStatus {
+  NEW
+  CONTACTED
+  CLOSED
+}
+
+/// Somebody filling in the contact form on the public site.
+///
+/// Written to the database before any mail is attempted, and that order is the
+/// whole point of this model. The form used to open the visitor's mail client
+/// and hope: an enquiry existed only if they pressed send in it, and nothing
+/// was recorded if they did not. A lead that depends on a working mailbox at
+/// both ends is a lead that can be lost silently, which is the one thing a
+/// sales enquiry must never do.
+///
+/// Not company-scoped. It belongs to the practice that runs the site, not to
+/// any book in it — see lib/marketing/enquiries.ts for who may read it.
+model WebsiteEnquiry {
+  id       String  @id @default(cuid())
+  name     String
+  email    String
+  business String?
+  /// Free text as chosen on the form, not an enum: the plans and the systems
+  /// on offer are marketing copy and change without a migration.
+  plan     String
+  system   String
+  message  String?
+
+  status          EnquiryStatus @default(NEW)
+  handledAt       DateTime?
+  handledByUserId String?
+  /// Whatever the practice wants to remember about this lead.
+  notes           String?
+
+  /// The notification to the practice and the acknowledgement to the visitor,
+  /// as rows in the email log. Null means it was not sent — `mailProblem`
+  /// says why, and the screen offers to try again.
+  notifiedEmailLogId    String?
+  acknowledgedEmailLogId String?
+  mailProblem           String?
+
+  /// For spotting a flood from one source. Hashed, because an enquiry does not
+  /// need to carry somebody's address around to be useful.
+  ipHash    String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([status, createdAt])
+  @@index([createdAt])
+}

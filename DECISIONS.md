@@ -3801,3 +3801,55 @@ consultants-only user the whole ledger. That rule now lives once, in
 filtered aging prints no tie-out note at all rather than a reassuring one: it
 is a subset of the control account by design, so the check was never run, and
 silence is honest where a false all-clear is not.
+
+## The contact form posts, and the lead is saved before any email is tried
+
+The form on the public site used to set `window.location` to a `mailto:` URL
+with the message composed. That was a deliberate first step — nothing to
+maintain, nothing to leak — and the cost turned out to be the thing the site is
+for. It needs a mail client configured, it drops the visitor into a
+half-written email in another application, and the enquiry only ever existed if
+they pressed send in there. People closed the tab instead.
+
+**The row is written before any mail is attempted, and that order is the whole
+design.** A lead that depends on a mailbox working at both ends is a lead that
+can be lost silently, and a sales enquiry is the one thing in this application
+that must never disappear. The two emails — the notification to the practice
+and the acknowledgement to the visitor — are a convenience on top of a record
+that already exists. When one fails, the reason is stored on the enquiry and
+the screen offers to try again.
+
+**The confirmation only promises what actually happened.** The thank-you says a
+copy is on its way to the visitor's inbox when the acknowledgement really went,
+and says nothing about it when no mailbox was connected. A promise of an email
+that was never sent leaves somebody waiting for a confirmation instead of
+writing again, which is worse than saying less.
+
+**Mail is attempted in the request, not after it.** A serverless invocation can
+be frozen the moment its response is returned, so a promise nobody awaited is a
+promise that may never finish. A few hundred milliseconds of the visitor's time
+buys an acknowledgement that actually arrives.
+
+**Which mailbox answers is deliberately narrow.** Every send in this
+application belongs to a company, because every mailbox does, and a website
+enquiry belongs to none of them. So: `ENQUIRY_FROM_COMPANY_ID` if it is set,
+otherwise the company whose connected mailbox *is* the contact address on the
+site. There is no third rule — falling back to "any book with a mailbox" would
+answer a stranger's sales enquiry from a client's own address.
+
+**It is an unauthenticated write, so it is treated as hostile.** Lengths are
+capped, a carriage return in a name or an address is refused outright as header
+injection, a hidden field catches the simplest bots and is answered as though
+it worked, and both the single source (5/hour) and the form as a whole
+(60/hour) are rate limited against the same Postgres window the login uses. The
+visitor's address is stored as a salted hash, because spotting a flood does not
+require keeping an address around.
+
+**Who may read the leads is an allow-list in the environment, not a role.**
+`ENQUIRY_ADMIN_EMAILS`. Roles belong to a book; these leads belong to the
+practice that runs the website, and an owner of some future subscriber's
+company has no business reading them — which is exactly what gating on "is an
+owner" would have allowed. Unset means nobody, so forgetting to configure it
+closes the screen rather than opening it, and anyone not on the list gets a 404
+rather than a refusal: there is no reason for a subscriber to learn the screen
+exists.

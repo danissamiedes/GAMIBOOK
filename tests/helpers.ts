@@ -31,6 +31,10 @@ export async function resetDatabase() {
       -- no foreign key at all: it is keyed by the provider's own event id and
       -- deliberately stands alone. Left out of this list it survives a reset,
       -- and a test asserting on webhook events silently depends on file order.
+      -- Same reasoning as ProviderWebhookEvent: a website enquiry belongs to
+      -- the practice rather than to any company, so it has no foreign key to
+      -- cascade from and would otherwise outlive the reset.
+      "WebsiteEnquiry",
       "Booking", "BookingGroup", "BookableUnit", "BookingRate", "BookingSettings",
       "Subscription", "ProviderWebhookEvent",
       "Company", "Organization"

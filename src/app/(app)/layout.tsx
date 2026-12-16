@@ -10,6 +10,7 @@ import { Button } from "@/components/ui";
 import { NavMenu, type NavGroup } from "@/components/nav-menu";
 import { ClosedPeriodNotice } from "@/components/closed-period-notice";
 import { themeAttribute } from "@/lib/company-theme";
+import { canReadEnquiries } from "@/lib/marketing/enquiries";
 
 /**
  * The accounting shell. Everything under it is OWNER/BOOKKEEPER territory:
@@ -39,6 +40,9 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
   if (!activeCompanyId) redirect("/no-access");
 
   const scope = await withCompanyScope(userId, activeCompanyId);
+  // Website leads belong to the practice, not to a book, so this one link is
+  // gated on the operator allow-list rather than on a role or a section.
+  const seesEnquiries = await canReadEnquiries(userId);
   if (scope.role === "CONSULTANT") redirect("/time-clock");
 
   const active = companies.find((c) => c.id === activeCompanyId);
@@ -188,6 +192,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
         scope.hasSection("SETTINGS") && { href: "/settings/email", label: "Email" },
         scope.hasSection("SETTINGS") && { href: "/settings/company", label: "Company" },
         { href: "/email-log", label: "Email log" },
+        seesEnquiries && { href: "/enquiries", label: "Website enquiries" },
         scope.role === "OWNER" && { href: "/settings/users", label: "Users" },
         // Creating one is a grant of access — the creator becomes its owner —
         // so it sits with the other owner-only entries.

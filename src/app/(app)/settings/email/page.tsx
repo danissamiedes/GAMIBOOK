@@ -331,6 +331,11 @@ export default async function EmailSettingsPage({
                     />
                     <datalist id="smtp-hosts">
                       <option value="smtp.titan.email">Titan / GoDaddy</option>
+                      {/* A Titan account hosted in the EU lives on a different
+                          cluster, and the usual host refuses its password as
+                          though the password were wrong — which is a long way
+                          to go to find a hostname. */}
+                      <option value="smtp0101.titan.email">Titan (EU-hosted account)</option>
                       <option value="smtp.office365.com">Microsoft 365 / Outlook</option>
                       <option value="smtp.zoho.com">Zoho Mail</option>
                       <option value="smtp.gmail.com">Gmail (app password)</option>

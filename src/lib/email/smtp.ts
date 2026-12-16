@@ -147,7 +147,9 @@ function describe(error: unknown, host?: string): string {
       "Most often the address is an alias rather than a real mailbox — an alias has " +
       "no password and cannot sign in, so it has to be converted to a mailbox first. " +
       "Otherwise: use the mailbox's own password, not the one for the control panel " +
-      "that manages it, and give the full email address as the username."
+      "that manages it; if two-factor is on, generate an application password; and " +
+      "for a Titan account hosted in the EU, the server is smtp0101.titan.email — the " +
+      "usual one refuses an EU account's password as though it were wrong."
     );
   }
   // Every way a name lookup can fail lands here. EBUSY and EAI_AGAIN are the
@@ -158,7 +160,7 @@ function describe(error: unknown, host?: string): string {
   if (code === "ENOTFOUND" || code === "EAI_AGAIN" || code === "EBUSY" || code === "EDNS") {
     return `That server address could not be reached${
       host ? ` (${host})` : ""
-    }. Check the hostname for a typo — Titan is smtp.titan.email.`;
+    }. Check the hostname for a typo — Titan is smtp.titan.email, or smtp0101.titan.email for an EU-hosted account.`;
   }
   if (code === "ETIMEDOUT" || code === "ECONNECTION" || code === "ESOCKET") {
     return "Could not reach the server on that port. Try 465 with TLS, or 587 with STARTTLS.";

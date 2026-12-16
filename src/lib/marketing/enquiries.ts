@@ -162,11 +162,18 @@ function detailLines(enquiry: WebsiteEnquiry): string[] {
  * a reason on the row rather than take the submission down with it. The
  * visitor's acknowledgement is attempted even when the notification failed,
  * and the other way round — they are two different promises.
+ *
+ * `acknowledged` is whether a message really reached the visitor. A dry run
+ * does not count, however green the log row looks: EMAIL_DRY_RUN stamps a send
+ * SENT and puts nothing on the wire, which is the right behaviour for a
+ * development machine and a lie if the page repeats it to a stranger.
  */
-export async function notifyEnquiry(enquiry: WebsiteEnquiry): Promise<WebsiteEnquiry> {
+export async function notifyEnquiry(
+  enquiry: WebsiteEnquiry,
+): Promise<{ enquiry: WebsiteEnquiry; acknowledged: boolean }> {
   const companyId = await sendingCompanyId();
   if (!companyId) {
-    return prisma.websiteEnquiry.update({
+    const updated = await prisma.websiteEnquiry.update({
       where: { id: enquiry.id },
       data: {
         mailProblem:
@@ -174,11 +181,13 @@ export async function notifyEnquiry(enquiry: WebsiteEnquiry): Promise<WebsiteEnq
           "The enquiry is safe here — connect the mailbox and resend.",
       },
     });
+    return { enquiry: updated, acknowledged: false };
   }
 
   const problems: string[] = [];
   let notifiedEmailLogId: string | null = null;
   let acknowledgedEmailLogId: string | null = null;
+  let wasDryRun = false;
 
   try {
     const sent = await sendEmail({
@@ -206,6 +215,7 @@ export async function notifyEnquiry(enquiry: WebsiteEnquiry): Promise<WebsiteEnq
     });
     if (sent.status === "SENT") notifiedEmailLogId = sent.emailLogId;
     else problems.push(`The notification to ${CONTACT_EMAIL} failed: ${sent.error ?? "unknown"}`);
+    if (sent.dryRun) wasDryRun = true;
   } catch (error) {
     problems.push(
       `The notification to ${CONTACT_EMAIL} failed: ${
@@ -243,6 +253,7 @@ export async function notifyEnquiry(enquiry: WebsiteEnquiry): Promise<WebsiteEnq
     });
     if (sent.status === "SENT") acknowledgedEmailLogId = sent.emailLogId;
     else problems.push(`The acknowledgement to ${enquiry.email} failed: ${sent.error ?? "unknown"}`);
+    if (sent.dryRun) wasDryRun = true;
   } catch (error) {
     problems.push(
       `The acknowledgement to ${enquiry.email} failed: ${
@@ -251,7 +262,17 @@ export async function notifyEnquiry(enquiry: WebsiteEnquiry): Promise<WebsiteEnq
     );
   }
 
-  return prisma.websiteEnquiry.update({
+  // Said on the enquiry itself, not only on the settings screen. Somebody
+  // looking at a lead that claims it was emailed, while the inbox it was
+  // supposedly sent to is empty, has no way to tell which of the two is wrong.
+  if (wasDryRun) {
+    problems.push(
+      "EMAIL_DRY_RUN is on, so the messages were written to the email log and " +
+        "nothing actually left the server. Turn it off in the environment and resend.",
+    );
+  }
+
+  const updated = await prisma.websiteEnquiry.update({
     where: { id: enquiry.id },
     data: {
       notifiedEmailLogId,
@@ -259,6 +280,7 @@ export async function notifyEnquiry(enquiry: WebsiteEnquiry): Promise<WebsiteEnq
       mailProblem: problems.length > 0 ? problems.join(" ").slice(0, 1000) : null,
     },
   });
+  return { enquiry: updated, acknowledged: acknowledgedEmailLogId !== null && !wasDryRun };
 }
 
 export type SubmitResult =
@@ -349,9 +371,5 @@ export async function submitEnquiry(options: {
   });
 
   const notified = await notifyEnquiry(enquiry);
-  return {
-    ok: true,
-    enquiryId: enquiry.id,
-    acknowledged: notified.acknowledgedEmailLogId !== null,
-  };
+  return { ok: true, enquiryId: enquiry.id, acknowledged: notified.acknowledged };
 }

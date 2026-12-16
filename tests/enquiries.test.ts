@@ -124,16 +124,20 @@ describe("website enquiries — submitting", () => {
     expect(await prisma.emailLog.count()).toBe(0);
   });
 
-  it("tells the practice and acknowledges the visitor when a mailbox is connected", async () => {
+  it("composes both messages when a mailbox is connected", async () => {
     await connectMailbox(CONTACT_EMAIL);
 
     const result = await submitEnquiry({ input: input(), ip: "203.0.113.5" });
-    expect(result).toMatchObject({ ok: true, acknowledged: true });
 
     const [saved] = await prisma.websiteEnquiry.findMany();
-    expect(saved.mailProblem).toBeNull();
     expect(saved.notifiedEmailLogId).not.toBeNull();
     expect(saved.acknowledgedEmailLogId).not.toBeNull();
+
+    // These tests run under EMAIL_DRY_RUN, which stamps a send SENT and puts
+    // nothing on the wire. The log rows are real; the delivery is not, and
+    // neither the lead nor the page is allowed to pretend otherwise.
+    expect(result).toMatchObject({ ok: true, acknowledged: false });
+    expect(saved.mailProblem).toContain("EMAIL_DRY_RUN is on");
 
     const logs = await prisma.emailLog.findMany({ orderBy: { createdAt: "asc" } });
     expect(logs).toHaveLength(2);

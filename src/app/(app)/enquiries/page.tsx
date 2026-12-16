@@ -121,7 +121,7 @@ export default async function EnquiriesPage({
     const enquiry = await prisma.websiteEnquiry.findUnique({ where: { id } });
     if (!enquiry) failTo(BACK, "That enquiry is no longer here");
 
-    const updated = await notifyEnquiry(enquiry!);
+    const { enquiry: updated } = await notifyEnquiry(enquiry!);
     await writeAudit({
       companyId: inner.companyId,
       userId: inner.userId,

@@ -13,7 +13,7 @@ import {
   connectedMailbox,
 } from "@/lib/email/gmail";
 import { encryptionAvailable } from "@/lib/email/crypto";
-import { connectSmtp, validateSmtp, verifySmtp } from "@/lib/email/smtp";
+import { connectSmtp, normaliseSmtp, validateSmtp, verifySmtp } from "@/lib/email/smtp";
 import { requestOrigin } from "@/lib/request-origin";
 import {
   DEFAULT_TEMPLATES,
@@ -94,14 +94,17 @@ export default async function EmailSettingsPage({
       redirect("/settings/email?error=TOKEN_ENCRYPTION_KEY%20is%20not%20set");
     }
 
-    const settings = {
+    // Normalised first, so the settings that are verified are the settings
+    // that are stored — a username pasted with a trailing space used to fail
+    // verification while the saved copy would have been fine.
+    const settings = normaliseSmtp({
       host: String(formData.get("smtpHost") || ""),
       port: Number(formData.get("smtpPort") || 0),
       secure: String(formData.get("smtpSecure") || "true") === "true",
       username: String(formData.get("smtpUsername") || ""),
       password: String(formData.get("smtpPassword") || ""),
       fromAddress: String(formData.get("smtpFrom") || ""),
-    };
+    });
 
     const problem = validateSmtp(settings);
     if (problem) redirect(`/settings/email?error=${encodeURIComponent(problem.message)}`);

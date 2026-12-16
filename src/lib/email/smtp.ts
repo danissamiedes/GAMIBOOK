@@ -35,6 +35,29 @@ const INSECURE_PORTS = [25, 2525];
 
 export type SmtpProblem = { field: keyof SmtpSettings | "form"; message: string };
 
+/**
+ * The settings as the server will actually see them.
+ *
+ * Everything but the password is trimmed, because a space is never part of a
+ * hostname, a username or an address — but a pasted field very often carries
+ * one. This runs before the settings are checked AND before they are stored,
+ * so what gets verified is exactly what gets saved. They used to differ: the
+ * credentials were verified raw and stored trimmed, so a username pasted with
+ * a trailing space was refused by the server while the form showed it looking
+ * perfectly correct, and the error blamed the password.
+ *
+ * The password is deliberately left alone. A space can genuinely be part of
+ * one, and silently changing somebody's password is worse than failing.
+ */
+export function normaliseSmtp(input: SmtpSettings): SmtpSettings {
+  return {
+    ...input,
+    host: input.host.trim(),
+    username: input.username.trim(),
+    fromAddress: input.fromAddress.trim(),
+  };
+}
+
 export function validateSmtp(input: Partial<SmtpSettings>): SmtpProblem | null {
   if (!input.host?.trim()) return { field: "host", message: "The SMTP server address is needed." };
   if (!input.port || !Number.isInteger(input.port) || input.port < 1 || input.port > 65535) {
@@ -49,6 +72,17 @@ export function validateSmtp(input: Partial<SmtpSettings>): SmtpProblem | null {
   }
   if (!input.username?.trim()) return { field: "username", message: "The username is needed." };
   if (!input.password) return { field: "password", message: "The mailbox password is needed." };
+  // Said rather than silently stripped: it is a plausible reason for a refusal
+  // that the person cannot see on screen, and only they know whether the space
+  // belongs to the password.
+  if (input.password !== input.password.trim()) {
+    return {
+      field: "password",
+      message:
+        "The password begins or ends with a space. If that was a stray character from " +
+        "pasting, type it by hand instead — a space counts, and the server will refuse it.",
+    };
+  }
   if (!input.fromAddress?.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(input.fromAddress)) {
     return { field: "fromAddress", message: "That does not look like an email address." };
   }

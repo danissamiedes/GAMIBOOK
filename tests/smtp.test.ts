@@ -1,6 +1,6 @@
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { randomBytes } from "node:crypto";
-import { connectSmtp, validateSmtp } from "@/lib/email/smtp";
+import { connectSmtp, normaliseSmtp, validateSmtp } from "@/lib/email/smtp";
 import { connectedMailbox } from "@/lib/email/gmail";
 import { decryptSecret } from "@/lib/email/crypto";
 import { makeCompanyWithChart, prisma, resetDatabase } from "./helpers";
@@ -142,4 +142,43 @@ describe("what a failure tells the person reading it (SPEC §10)", () => {
     // And never leaks the raw resolver code at the reader.
     expect(result.reason).not.toMatch(/getaddrinfo|EBUSY|ENOTFOUND/);
   }, 30_000);
+});
+
+describe("SMTP settings as the server will see them", () => {
+  const base = {
+    host: "smtp.titan.email",
+    port: 465,
+    secure: true,
+    username: "support@example.test",
+    password: "correct-horse",
+    fromAddress: "support@example.test",
+  };
+
+  it("trims what a paste drags in, so what is verified is what is stored", () => {
+    expect(
+      normaliseSmtp({
+        ...base,
+        host: "  smtp.titan.email ",
+        username: "support@example.test ",
+        fromAddress: " support@example.test",
+      }),
+    ).toMatchObject({
+      host: "smtp.titan.email",
+      username: "support@example.test",
+      fromAddress: "support@example.test",
+    });
+  });
+
+  it("leaves the password exactly as typed", () => {
+    // A space can genuinely be part of a password; changing one silently is
+    // worse than refusing it.
+    expect(normaliseSmtp({ ...base, password: " two words " }).password).toBe(" two words ");
+  });
+
+  it("says so when the password is wrapped in spaces rather than stripping them", () => {
+    const problem = validateSmtp({ ...base, password: "correct-horse " });
+    expect(problem?.field).toBe("password");
+    expect(problem?.message).toContain("space");
+    expect(validateSmtp(base)).toBeNull();
+  });
 });

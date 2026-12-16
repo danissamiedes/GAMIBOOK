@@ -108,7 +108,7 @@ export const TERMS: TermsSection[] = [
   {
     heading: "Questions",
     paragraphs: [
-      "Anything at all about these terms, your data, or your subscription: email dm@bookkeepingpoint.com and a person will answer.",
+      "Anything at all about these terms, your data, or your subscription: email support@gamibook.com and a person will answer.",
     ],
   },
 ];

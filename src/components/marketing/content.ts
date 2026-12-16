@@ -13,7 +13,7 @@
  * `PLATFORM_OPTIONS` and in `PLATFORM_ADDON`.
  */
 
-export const CONTACT_EMAIL = "dm@bookkeepingpoint.com";
+export const CONTACT_EMAIL = "support@gamibook.com";
 export const OWNER_NAME = "Danissa Miedes";
 
 /* -------------------------------------------------------------------------

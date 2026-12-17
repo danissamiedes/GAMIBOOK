@@ -27,7 +27,7 @@ export default async function InvoicePage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ error?: string; delete?: string }>;
+  searchParams: Promise<{ error?: string; delete?: string; receipt?: string }>;
 }) {
   const scope = await sectionScope("SALES");
   const { id } = await params;
@@ -280,6 +280,12 @@ export default async function InvoicePage({
       />
 
       {error ? <Alert tone="error">{error}</Alert> : null}
+      {params_.receipt ? (
+        <Alert tone="success">
+          Sales receipt recorded. It was issued and paid in full on the day of the
+          sale, so it never sat in receivables.
+        </Alert>
+      ) : null}
 
       {pendingDelete ? (
         <Card className="mb-4">

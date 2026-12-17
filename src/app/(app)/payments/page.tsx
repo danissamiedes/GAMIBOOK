@@ -14,12 +14,21 @@ import {
   Pagination,
 } from "@/components/ui";
 import { ListTaskDialog, TaskCell, openTaskCounts } from "@/components/list-tasks";
+import { PaymentLines } from "@/components/payment-lines";
 import { pageHref, pageSummary, readPage } from "@/lib/pagination";
-import { deletePayment, whyNotDeletablePayment } from "@/lib/invoices/payments";
+import {
+  deletePayment,
+  recordPayment,
+  whyNotDeletablePayment,
+} from "@/lib/invoices/payments";
 import { PostingError } from "@/lib/errors";
 import { failTo } from "@/lib/fail";
 import { redirect } from "next/navigation";
-import { Button } from "@/components/ui";
+import { isoDate, parseAccountingDate, today } from "@/lib/dates";
+import { parseMoney } from "@/lib/money";
+import { withParentNames } from "@/lib/ledger/account-tree";
+import { writeAudit } from "@/lib/audit";
+import { Button, Field, Input, Select } from "@/components/ui";
 
 export const metadata = { title: pageTitle("Customer payments") };
 
@@ -28,6 +37,8 @@ export default async function PaymentsPage({
 }: {
   searchParams: Promise<{
     page?: string;
+    customer?: string;
+    recorded?: string;
     saved?: string;
     error?: string;
     delete?: string;
@@ -59,8 +70,56 @@ export default async function PaymentsPage({
 
   const company = await prisma.company.findFirstOrThrow({
     where: { id: scope.companyId },
-    select: { booksClosedThrough: true },
+    select: { booksClosedThrough: true, baseCurrency: true },
   });
+
+  // Everything the record form needs. The customer named by ?customer= is
+  // looked up among this company's own, so a stale link or a guessed id gets
+  // no invoices rather than somebody else's.
+  const [customers, depositAccounts] = await Promise.all([
+    prisma.customer.findMany({
+      where: { ...scope.where, isActive: true },
+      orderBy: { name: "asc" },
+      select: { id: true, name: true, defaultCurrency: true },
+    }),
+    prisma.account
+      .findMany({
+        where: {
+          ...scope.where,
+          isActive: true,
+          subtype: { in: ["CASH", "UNDEPOSITED_FUNDS"] },
+        },
+        orderBy: { code: "asc" },
+      })
+      .then((rows) => withParentNames(scope.companyId, rows)),
+  ]);
+
+  const payer = params.customer
+    ? (customers.find((customer) => customer.id === params.customer) ?? null)
+    : null;
+  const openInvoices = payer
+    ? await prisma.invoice.findMany({
+        where: {
+          ...scope.where,
+          customerId: payer.id,
+          status: { in: ["ISSUED", "PARTIALLY_PAID"] },
+        },
+        orderBy: { dueDate: "asc" },
+        select: {
+          id: true,
+          invoiceNumber: true,
+          dueDate: true,
+          currency: true,
+          balanceDue: true,
+        },
+      })
+    : [];
+  const owing = sum(openInvoices.map((invoice) => money(invoice.balanceDue)));
+  // One currency per payment: the service will not settle an invoice in a
+  // currency other than its own. The oldest open invoice decides, and anything
+  // else is flagged below rather than silently refused on submit.
+  const payCurrency =
+    openInvoices[0]?.currency ?? payer?.defaultCurrency ?? company.baseCurrency;
 
   /*
    * Deletability for the whole page, worked out with the same rule the delete
@@ -128,6 +187,57 @@ export default async function PaymentsPage({
       ) ?? null)
     : null;
 
+  async function pay(formData: FormData) {
+    "use server";
+    const inner = await sectionScope("SALES");
+    const customerId = String(formData.get("customerId") || "");
+    const back = `/payments?customer=${customerId}`;
+
+    const applications: { invoiceId: string; amountApplied: string }[] = [];
+    for (const [field, value] of formData.entries()) {
+      const match = /^apply-(.+)$/.exec(field);
+      if (!match) continue;
+      const applied = parseMoney(String(value));
+      if (!applied || applied.lessThanOrEqualTo(0)) continue;
+      applications.push({ invoiceId: match[1], amountApplied: applied.toFixed(2) });
+    }
+
+    const amount = parseMoney(String(formData.get("amount") || ""));
+    if (!amount || amount.lessThanOrEqualTo(0)) failTo(back, "Enter the amount received");
+
+    try {
+      // The service re-proves the customer, the deposit account and every
+      // invoice against the company; this form is not the guard.
+      const { payment } = await recordPayment({
+        companyId: inner.companyId,
+        customerId,
+        date: parseAccountingDate(String(formData.get("date") || "")) ?? today(),
+        amount: amount!.toFixed(2),
+        currency: String(formData.get("currency") || ""),
+        fxRate: parseMoney(String(formData.get("fxRate") || "1")) ?? 1,
+        depositAccountId: String(formData.get("depositAccountId") || ""),
+        method: String(formData.get("method") || "BANK_TRANSFER") as "BANK_TRANSFER",
+        reference: String(formData.get("reference") || "").trim() || null,
+        notes: String(formData.get("notes") || "").trim() || null,
+        applications,
+        userId: inner.userId,
+        role: inner.role,
+      });
+      await writeAudit({
+        companyId: inner.companyId,
+        userId: inner.userId,
+        action: "payment.recorded",
+        entityType: "Payment",
+        entityId: payment.id,
+        summary: `${amount!.toFixed(2)} across ${applications.length} invoice(s)`,
+      });
+    } catch (thrown) {
+      if (thrown instanceof PostingError) failTo(back, thrown.message);
+      throw thrown;
+    }
+    redirect("/payments?recorded=1");
+  }
+
   async function remove(formData: FormData) {
     "use server";
     const inner = await sectionScope("SALES");
@@ -166,6 +276,12 @@ export default async function PaymentsPage({
         <Alert tone="success">
           Saved. The original entry was reversed and the corrected one posted in
           its place.
+        </Alert>
+      ) : null}
+      {params.recorded ? (
+        <Alert tone="success">
+          Payment recorded. Whatever was left unapplied is sitting as a credit on
+          the customer&rsquo;s account.
         </Alert>
       ) : null}
       {params.deleted ? (
@@ -210,11 +326,8 @@ export default async function PaymentsPage({
       ) : null}
 
       {payments.length === 0 ? (
-        <EmptyState
-          title="No payments recorded yet"
-          action={{ href: "/invoices", label: "Go to invoices" }}
-        >
-          Record one from an open invoice.
+        <EmptyState title="No payments recorded yet">
+          Record the first one below, or from an open invoice.
         </EmptyState>
       ) : (
         <Card>
@@ -318,6 +431,136 @@ export default async function PaymentsPage({
           />
         </Card>
       )}
+
+      <Card tone="muted" className="mt-4" id="record">
+        <h2 className="mb-3 text-sm font-semibold">Record a payment</h2>
+
+        {/* Choosing who paid reloads with their open invoices: one transfer
+            often settles several of them at once. */}
+        <form className="mb-4">
+          <Field label="Paid by">
+            <Select name="customer" defaultValue={payer?.id ?? ""}>
+              <option value="">Select&hellip;</option>
+              {customers.map((customer) => (
+                <option key={customer.id} value={customer.id}>
+                  {customer.name}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Button className="mt-2" variant="secondary" type="submit">
+            Show what is open
+          </Button>
+        </form>
+
+        {customers.length === 0 ? (
+          <Alert tone="info">
+            There are no customers yet.{" "}
+            <Link className="underline" href="/customers/new">
+              Add one
+            </Link>{" "}
+            and their payments can be recorded here.
+          </Alert>
+        ) : payer === null ? (
+          <p className="text-sm text-slate-500 dark:text-slate-400">
+            Pick who paid to see their open invoices.
+          </p>
+        ) : depositAccounts.length === 0 ? (
+          <Alert tone="warning">
+            There is no cash or undeposited-funds account for the money to land
+            in. Add one in the{" "}
+            <Link className="underline" href="/accounts">
+              chart of accounts
+            </Link>
+            .
+          </Alert>
+        ) : (
+          <form action={pay} className="space-y-3">
+            <input type="hidden" name="customerId" value={payer.id} />
+            <input type="hidden" name="currency" value={payCurrency} />
+
+            {openInvoices.length === 0 ? (
+              <Alert tone="info">
+                {payer.name} has nothing outstanding. A payment recorded now sits
+                as a credit on their account until an invoice is there to settle.
+              </Alert>
+            ) : (
+              <PaymentLines
+                currency={payCurrency}
+                lines={openInvoices.map((invoice) => ({
+                  name: `apply-${invoice.id}`,
+                  label: `Invoice ${invoice.invoiceNumber ?? "draft"}`,
+                  dueLabel: `due ${formatAccountingDate(invoice.dueDate)}`,
+                  owing: money(invoice.balanceDue).toFixed(2),
+                  currency: invoice.currency,
+                  defaultAmount: money(invoice.balanceDue).toFixed(2),
+                }))}
+              />
+            )}
+
+            {new Set(openInvoices.map((invoice) => invoice.currency)).size > 1 ? (
+              <Alert tone="warning">
+                {payer.name} has invoices in more than one currency, and a payment
+                settles one currency at a time. Clear the amounts on the others,
+                and set the amount received to match what is left.
+              </Alert>
+            ) : null}
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label="Date">
+                <Input type="date" name="date" defaultValue={isoDate(today())} />
+              </Field>
+              <Field
+                label={`Amount received (${payCurrency})`}
+                hint="Anything left unapplied stays as a credit on account."
+              >
+                <Input
+                  name="amount"
+                  inputMode="decimal"
+                  defaultValue={owing.greaterThan(0) ? owing.toFixed(2) : ""}
+                />
+              </Field>
+              <Field label="Deposited to">
+                <Select name="depositAccountId" defaultValue={depositAccounts[0]?.id}>
+                  {depositAccounts.map((account) => (
+                    <option key={account.id} value={account.id}>
+                      {account.code} &mdash; {account.name}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <Field label="Method">
+                <Select name="method" defaultValue="BANK_TRANSFER">
+                  <option value="BANK_TRANSFER">Bank transfer</option>
+                  <option value="WISE">Wise</option>
+                  <option value="CHECK">Check</option>
+                  <option value="CASH">Cash</option>
+                  <option value="OTHER">Other</option>
+                </Select>
+              </Field>
+              <Field
+                label="Reference"
+                hint="Cheque number, transfer reference &mdash; optional."
+              >
+                <Input name="reference" />
+              </Field>
+              <Field label="Notes" hint="Optional.">
+                <Input name="notes" />
+              </Field>
+              {payCurrency !== company.baseCurrency ? (
+                <Field
+                  label={`Rate (1 ${payCurrency} in ${company.baseCurrency})`}
+                  hint="The rate on the day the money arrived."
+                >
+                  <Input name="fxRate" inputMode="decimal" defaultValue="1" />
+                </Field>
+              ) : null}
+            </div>
+
+            <Button type="submit">Record payment</Button>
+          </form>
+        )}
+      </Card>
     </>
   );
 }

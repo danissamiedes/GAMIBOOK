@@ -69,8 +69,11 @@ export function Card({
   children,
   tone = "default",
   className = "",
+  id,
 }: {
   children: ReactNode;
+  /** An anchor, for a link that should land on this card rather than the page. */
+  id?: string;
   /**
    * "muted" is for the panel beside the content rather than the content
    * itself — the form you type a new record into, sitting next to the list of
@@ -87,6 +90,7 @@ export function Card({
       : "border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900";
   return (
     <div
+      id={id}
       // min-w-0 because a card is a container, never a source of width. As a
       // grid or flex item it otherwise defaults to min-width:auto and refuses
       // to shrink below its widest child — so a scrollable table inside it

@@ -5,8 +5,7 @@ import { storage, storageKeys } from "@/lib/storage";
 import { writeAudit } from "@/lib/audit";
 import { PostingError } from "@/lib/errors";
 import { money, type Money } from "@/lib/money";
-import { computeLine, deleteDraftInvoice, issueInvoice, recalculateTotals } from "@/lib/invoices/service";
-import { recordPayment } from "@/lib/invoices/payments";
+import { recordSalesReceipt, SalesReceiptError } from "@/lib/sales-receipts/record";
 import {
   SALES_RECEIPT_IMPORT_COLUMNS,
   salesReceiptColumnFor,
@@ -618,17 +617,16 @@ function hasPostingFailure(issues: unknown): boolean {
  * Post a chunk of the batch, and say what is left.
  *
  * Each row becomes an invoice issued and settled on the day of the sale,
- * through the same `issueInvoice` and `recordPayment` the manual screens use —
- * no faster path that could drift from them. The caller keeps calling until
- * `done`, and rows already imported are skipped, so continuing is always safe.
+ * through the same `recordSalesReceipt` the manual screen uses — no faster
+ * path that could drift from it. The caller keeps calling until `done`, and
+ * rows already imported are skipped, so continuing is always safe.
  *
  * A row the ledger refuses — a closed period, most likely — is recorded
- * against its own row and the rest carry on. Three writes means there is a
- * middle to fail in, so each failure is cleaned up as far as it honestly can
- * be: a draft that was never issued is deleted, while a sale that was issued
- * and then could not be paid is left standing and said so, because a posted
- * invoice is an accounting record and is voided deliberately, not swept away
- * by an importer.
+ * against its own row and the rest carry on, with whatever the posting left
+ * behind named on the row: a draft that was never issued has already been
+ * deleted, while a sale that was issued and then could not be paid is left
+ * standing and said so, because a posted invoice is an accounting record and
+ * is voided deliberately, not swept away by an importer.
  */
 export async function commitSalesReceiptChunk(options: {
   companyId: string;
@@ -758,88 +756,37 @@ export async function commitSalesReceiptChunk(options: {
     attempted += 1;
 
     const planned = row.planned!;
-    let invoiceId: string | null = null;
-    let issued = false;
 
     try {
       const customerId = planned.customerId ?? (await customerFor(planned.customerName));
 
-      // Dated and due the same day, so it is never receivable and never
-      // appears in an aging report. The memo carries the receipt number
-      // because a draft has no number of its own yet.
-      const invoice = await prisma.invoice.create({
-        data: {
-          companyId: options.companyId,
-          customerId,
-          issueDate: planned.date,
-          dueDate: planned.date,
-          currency,
-          fxRate: 1,
-          memo: `Receipt ${planned.reference}`,
-          terms: "Paid on receipt",
-          lines: {
-            create: [
-              {
-                lineNumber: 1,
-                description: planned.description,
-                quantity: 1,
-                rate: planned.amount,
-                amount: computeLine({ quantity: 1, rate: planned.amount }),
-                incomeAccountId: planned.accountId,
-              },
-            ],
-          },
-        },
-        select: { id: true },
-      });
-      invoiceId = invoice.id;
-      await prisma.$transaction((tx) => recalculateTotals(invoice.id, tx));
-
-      await issueInvoice({
-        companyId: options.companyId,
-        invoiceId: invoice.id,
-        userId: options.userId,
-      });
-      issued = true;
-
-      await recordPayment({
+      const { invoiceId } = await recordSalesReceipt({
         companyId: options.companyId,
         customerId,
         date: planned.date,
         amount: planned.amount,
         currency,
+        description: planned.description,
+        incomeAccountId: planned.accountId,
         // The sheet's own answer where it gave one, the file-wide answer
         // where it did not. One of the two always exists by now.
         depositAccountId: planned.depositAccountId ?? fallbackDeposit!.id,
         method: options.method ?? "CASH",
         reference: planned.reference,
         notes: planned.receiptUrl ? `Receipt: ${planned.receiptUrl}` : null,
-        applications: [{ invoiceId: invoice.id, amountApplied: planned.amount }],
         userId: options.userId,
       });
 
       await prisma.importRow.updateMany({
         where: { importBatchId: batch.id, rowNumber: row.rowNumber },
-        data: { status: "IMPORTED", invoiceId: invoice.id },
+        data: { status: "IMPORTED", invoiceId },
       });
       imported += 1;
     } catch (error) {
-      let message = error instanceof Error ? error.message : String(error);
-
-      // A draft that never got a number posted nothing and is nobody's
-      // record, so it goes rather than sitting in the invoice list looking
-      // like unfinished work. One that was issued stays: it is a posted
-      // document, and the row says plainly that it is unpaid.
-      if (invoiceId && !issued) {
-        try {
-          await deleteDraftInvoice(options.companyId, invoiceId);
-          invoiceId = null;
-        } catch {
-          message = `${message} (a draft invoice was left behind — delete it before trying again)`;
-        }
-      } else if (invoiceId && issued) {
-        message = `${message} — the sale was recorded but not the payment, so it is sitting unpaid`;
-      }
+      const message = error instanceof Error ? error.message : String(error);
+      // The message already says what was left behind, if anything was; the id
+      // is so the row can point at it.
+      const invoiceId = error instanceof SalesReceiptError ? error.strandedInvoiceId : null;
 
       failed.push({ rowNumber: row.rowNumber, message });
       // Written down on the row, both so the rejects file can say why and so

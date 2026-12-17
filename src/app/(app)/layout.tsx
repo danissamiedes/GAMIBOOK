@@ -75,8 +75,32 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
   const vendors = scope.hasSection("VENDORS");
   const payables = consultants || vendors;
 
+  /**
+   * The six things people come here to do. Every one of them is reachable
+   * through its own section's menu as well — this group is a shortcut, not a
+   * second set of screens, so each entry carries exactly the check the page it
+   * opens already enforces.
+   */
+  const quickActions: NavGroup = {
+    label: "Quick actions",
+    items: only([
+      vendors && { href: "/expenses/new?tab=bill", label: "Record bill" },
+      vendors && { href: "/expenses/new", label: "Record direct expense" },
+      // Paying is owner's or bookkeeper's work, which is what the page says.
+      payables &&
+        scope.hasRole("OWNER", "BOOKKEEPER") && {
+          href: "/bill-payments#record",
+          label: "Record bill payment",
+        },
+      sales && { href: "/invoices/new", label: "Record invoice" },
+      sales && { href: "/sales-receipts/new", label: "Record sales receipt" },
+      sales && { href: "/payments#record", label: "Record customer payment" },
+    ]),
+  };
+
   const groups: NavGroup[] = only([
     { label: "Dashboard", href: "/dashboard", items: [] },
+    quickActions,
     {
       label: "Customers",
       items: only([
@@ -84,6 +108,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
         sales && { href: "/sales-orders", label: "Sales orders" },
         sales && { href: "/invoices", label: "Invoices" },
         sales && { href: "/invoices/recurring", label: "Recurring" },
+        sales && { href: "/sales-receipts/new", label: "Sales receipts" },
         sales && { href: "/sales-receipts/import", label: "Import sales receipts" },
         sales && { href: "/payments", label: "Payments" },
         sales && { href: "/reports/sales-by-customer", label: "Sales by customer" },

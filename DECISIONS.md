@@ -3853,3 +3853,53 @@ owner" would have allowed. Unset means nobody, so forgetting to configure it
 closes the screen rather than opening it, and anyone not on the list gets a 404
 rather than a refusal: there is no reason for a subscriber to learn the screen
 exists.
+
+## Quick actions, and the two screens the menu needed
+
+The six things people come here to do — record a bill, a direct expense, a bill
+payment, an invoice, a sales receipt, a customer payment — are now one menu next
+to Dashboard, ahead of the sections. Every one of them is still reachable
+through its own section's menu: this group is a shortcut, not a second set of
+screens, and each entry carries exactly the check the page it opens already
+enforces, down to Record bill payment being hidden from anyone who is not an
+owner or a bookkeeper because the payment screen refuses them anyway.
+
+Two of the six had nowhere honest to point, and a menu entry that leads nowhere
+useful is worse than no entry at all.
+
+**A sales receipt can now be typed in, one at a time.** Until now a sale paid on
+the spot could only arrive through the spreadsheet import, which is the right
+tool for a month of them and the wrong one for the sale that just happened at
+the counter. The posting is not reimplemented: it was lifted out of the
+importer's commit loop into `recordSalesReceipt`, and the importer now calls it
+row by row. A receipt typed into the form and a receipt imported from a sheet
+leave identical records behind, because they are the same three writes — an
+invoice issued and the payment that settles it, both dated the day of the sale,
+so it is never receivable and never appears in an aging report.
+
+**That function checks what the ledger cannot see.** The customer and the
+currency go straight onto the invoice row without the posting layer ever looking
+at them, so both are proved before anything is written: a customer from another
+company is refused outright, and so is any currency but the book's own, because
+a receipt posts at a rate of 1 and that is only true in base currency. A sale in
+another currency is an invoice and a payment, where the rate on the day can be
+stated. The accounts are left to `postJournalEntry`, which owns that check and
+refuses an account that is not this company's or is inactive.
+
+**A failed receipt says which of the three writes got through.** A draft that
+never got a number posted nothing and is nobody's record, so it is deleted. One
+that was issued stays — a posted invoice is an accounting record, voided
+deliberately and not swept away — and the error says it is sitting unpaid,
+carrying the invoice's id so the caller can point at it.
+
+**A customer payment can now be recorded without opening an invoice first.** It
+was only ever on the invoice's own page, which is the wrong place for the
+transfer that settles four of them. The form on the payments list mirrors the
+one on bill payments: pick who paid, see what is open, apply across the lines.
+Two differences, both because money in is not money out. The amount received is
+typed rather than summed from the lines, because a customer can pay more than
+they owe and what is left is a credit on account — which is also why the form
+appears even when nothing is outstanding, where bill payments offers a payee
+with nothing owing a dead end. And a customer with invoices in more than one
+currency is warned rather than refused on submit, since a payment settles one
+currency at a time.

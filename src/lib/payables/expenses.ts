@@ -84,7 +84,7 @@ export async function recordExpense(input: {
     const expenseAccount = await tx.account.findFirst({
       where: { id: input.expenseAccountId, companyId: input.companyId, isActive: true },
     });
-    if (!expenseAccount) throw new PostingError("Expense account not found in this company");
+    if (!expenseAccount) throw new PostingError("That account is not in this company’s chart");
 
     let vendor = null;
     if (input.vendorId) {
@@ -298,7 +298,7 @@ export async function updateExpense(input: {
     const expenseAccount = await tx.account.findFirst({
       where: { id: input.expenseAccountId, companyId: input.companyId, isActive: true },
     });
-    if (!expenseAccount) throw new PostingError("Expense account not found in this company");
+    if (!expenseAccount) throw new PostingError("That account is not in this company’s chart");
 
     let vendor = null;
     if (input.vendorId) {

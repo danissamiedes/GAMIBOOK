@@ -19,6 +19,8 @@ import { formatAccountingDate, isoDate, parseAccountingDate, today } from "@/lib
 import { ConfigurationError, PostingError } from "@/lib/errors";
 import { failTo } from "@/lib/fail";
 import { withParentNames } from "@/lib/ledger/account-tree";
+import { AccountOptions } from "@/components/account-options";
+import { codingAccounts, firstCodingAccount } from "@/lib/ledger/coding-accounts";
 import {
   Alert,
   Button,
@@ -63,7 +65,7 @@ export default async function ReceiptsPage({
   // mixed queue sorted by an accident of how it got here.
   const tab = params.tab === "email" ? "email" : "photos";
 
-  const [company, receipts, vendors, expenseAccounts, paymentAccounts] = await Promise.all([
+  const [company, receipts, vendors, accounts, paymentAccounts] = await Promise.all([
     prisma.company.findFirstOrThrow({ where: { id: scope.companyId } }),
     prisma.receiptUpload.findMany({
       where: {
@@ -78,10 +80,7 @@ export default async function ReceiptsPage({
       where: { ...scope.where, kind: "REGULAR", isActive: true },
       orderBy: { name: "asc" },
     }),
-    prisma.account.findMany({
-      where: { ...scope.where, isActive: true, type: "EXPENSE" },
-      orderBy: { code: "asc" },
-    }).then((rows) => withParentNames(scope.companyId, rows)),
+    codingAccounts(scope.companyId),
     prisma.account.findMany({
       where: { ...scope.where, isActive: true, subtype: { in: ["CASH", "CREDIT_CARD"] } },
       orderBy: { code: "asc" },
@@ -483,17 +482,13 @@ export default async function ReceiptsPage({
                                 }
                               />
                             </Field>
-                            <Field label="Expense account">
+                            <Field label="Account">
                               <Select
                                 name="expenseAccountId"
-                                defaultValue={expenseAccounts[0]?.id}
+                                defaultValue={firstCodingAccount(accounts)}
                                 required
                               >
-                                {expenseAccounts.map((account) => (
-                                  <option key={account.id} value={account.id}>
-                                    {account.code} — {account.name}
-                                  </option>
-                                ))}
+                                <AccountOptions groups={accounts} />
                               </Select>
                             </Field>
                             <Field

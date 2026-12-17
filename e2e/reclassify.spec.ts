@@ -23,7 +23,7 @@ test("a miscoded expense is found, moved, and can be moved back", async ({ page 
   await form.getByLabel("Description").fill(DESCRIPTION);
   await form.getByLabel("Amount").fill("10000.00");
   await form.getByLabel("Reference").fill(`REF-${stamp}`);
-  const expenseAccount = form.getByLabel("Expense account");
+  const expenseAccount = form.getByLabel("Account");
   const wrong = (await expenseAccount.locator("option").first().textContent())?.trim() ?? "";
   await form.getByRole("button", { name: "Record it" }).click();
   await expect(page.getByText(DESCRIPTION).first()).toBeVisible();

@@ -27,6 +27,20 @@ test("an expense is recorded, read and corrected on screens of its own", async (
   await page.getByLabel("Description").fill(`Screens ${stamp}`);
   await page.getByLabel("Amount").fill("250.00");
   await page.getByLabel("Reference").fill(`SCR-${stamp}`);
+
+  // The coding is the whole chart, grouped — not only the expense accounts.
+  // Half of what a business pays for belongs on the balance sheet.
+  const coding = page.getByLabel("Account");
+  // Expenses first, so the option it lands on is still an expense account.
+  await expect(
+    coding
+      .locator("optgroup")
+      .evaluateAll((groups) => groups.map((group) => group.getAttribute("label"))),
+  ).resolves.toEqual(["Expenses", "Assets", "Liabilities", "Equity", "Income"]);
+  // And the two control accounts are not on offer anywhere in it.
+  await expect(coding.locator("option", { hasText: "Accounts Payable" })).toHaveCount(0);
+  await expect(coding.locator("option", { hasText: "Accounts Receivable" })).toHaveCount(0);
+
   await page.getByRole("button", { name: "Record it" }).click();
 
   // ---- …and it lands on the document, not back on the list ------------

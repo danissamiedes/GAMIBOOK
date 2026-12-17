@@ -9,7 +9,8 @@ import { PostingError } from "@/lib/errors";
 import { parseMoney } from "@/lib/money";
 import { isoDate, parseAccountingDate, today } from "@/lib/dates";
 import { recordVendorCredit } from "@/lib/payables/vendor-credits";
-import { withParentNames } from "@/lib/ledger/account-tree";
+import { AccountOptions } from "@/components/account-options";
+import { codingAccounts, firstCodingAccount } from "@/lib/ledger/coding-accounts";
 import { Alert, Button, Card, Field, Input, PageHeader, Select } from "@/components/ui";
 import { PARTIES, readParty } from "../party";
 
@@ -31,7 +32,7 @@ export default async function NewVendorCreditPage({
   const config = PARTIES[party];
   const scope = await sectionScope(config.section);
 
-  const [company, parties, expenseAccounts] = await Promise.all([
+  const [company, parties, accounts] = await Promise.all([
     prisma.company.findFirstOrThrow({
       where: { id: scope.companyId },
       select: { baseCurrency: true },
@@ -41,11 +42,7 @@ export default async function NewVendorCreditPage({
       orderBy: { name: "asc" },
       select: { id: true, name: true, defaultCurrency: true },
     }),
-    prisma.account.findMany({
-      where: { ...scope.where, isActive: true, type: "EXPENSE" },
-      orderBy: { code: "asc" },
-      select: { parentId: true, id: true, code: true, name: true },
-    }).then((rows) => withParentNames(scope.companyId, rows)),
+    codingAccounts(scope.companyId),
   ]);
 
   const currencies = [
@@ -151,12 +148,12 @@ export default async function NewVendorCreditPage({
                   label="Account the credit reverses"
                   hint="Normally the account the original bill was coded to."
                 >
-                  <Select name="expenseAccountId" defaultValue={expenseAccounts[0]?.id} required>
-                    {expenseAccounts.map((account) => (
-                      <option key={account.id} value={account.id}>
-                        {account.code} — {account.name}
-                      </option>
-                    ))}
+                  <Select
+                    name="expenseAccountId"
+                    defaultValue={firstCodingAccount(accounts)}
+                    required
+                  >
+                    <AccountOptions groups={accounts} />
                   </Select>
                 </Field>
               </div>

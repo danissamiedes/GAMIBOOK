@@ -2,7 +2,7 @@ import Link from "next/link";
 import { pageTitle } from "@/lib/brand";
 import { prisma } from "@/lib/db";
 import { sectionScope } from "@/lib/session-scope";
-import { withParentNames } from "@/lib/ledger/account-tree";
+import { codingAccounts } from "@/lib/ledger/coding-accounts";
 import { Alert, Button, PageHeader } from "@/components/ui";
 import { ExpenseForm } from "../../expenses/expense-form";
 import { createConsultantBill } from "../../expenses/actions";
@@ -18,7 +18,7 @@ export default async function NewConsultantBillPage({
   const scope = await sectionScope("CONSULTANTS");
   const params = await searchParams;
 
-  const [company, consultants, expenseAccounts] = await Promise.all([
+  const [company, consultants, accounts] = await Promise.all([
     prisma.company.findFirstOrThrow({
       where: { id: scope.companyId },
       select: { baseCurrency: true },
@@ -28,11 +28,7 @@ export default async function NewConsultantBillPage({
       orderBy: { name: "asc" },
       select: { id: true, name: true, defaultCurrency: true },
     }),
-    prisma.account.findMany({
-      where: { ...scope.where, isActive: true, type: "EXPENSE" },
-      orderBy: { code: "asc" },
-      select: { parentId: true, id: true, code: true, name: true },
-    }).then((rows) => withParentNames(scope.companyId, rows)),
+    codingAccounts(scope.companyId),
   ]);
 
   return (
@@ -56,7 +52,7 @@ export default async function NewConsultantBillPage({
         parties={consultants}
         partyLabel="Consultant"
         partyRequired
-        expenseAccounts={expenseAccounts}
+        accounts={accounts}
         paymentAccounts={[]}
         baseCurrency={company.baseCurrency}
         cancelHref="/consultant-bills"

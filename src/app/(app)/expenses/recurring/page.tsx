@@ -17,6 +17,8 @@ import { money, parseMoney } from "@/lib/money";
 import { formatAccountingDate, isoDate, parseAccountingDate, today } from "@/lib/dates";
 import { formatMoney } from "@/lib/currency";
 import { withParentNames } from "@/lib/ledger/account-tree";
+import { AccountOptions } from "@/components/account-options";
+import { codingAccounts } from "@/lib/ledger/coding-accounts";
 import {
   Alert,
   Button,
@@ -140,7 +142,7 @@ export default async function RecurringBillsPage({
   const scope = await sectionScope("VENDORS");
   const params = await searchParams;
 
-  const [company, templates, vendors, expenseAccounts, paymentAccounts, upcoming] =
+  const [company, templates, vendors, accounts, paymentAccounts, upcoming] =
     await Promise.all([
       prisma.company.findFirstOrThrow({ where: { id: scope.companyId } }),
       prisma.recurringBillTemplate.findMany({
@@ -154,10 +156,7 @@ export default async function RecurringBillsPage({
         where: { ...scope.where, kind: "REGULAR", isActive: true },
         orderBy: { name: "asc" },
       }),
-      prisma.account.findMany({
-        where: { ...scope.where, isActive: true, type: "EXPENSE" },
-        orderBy: { code: "asc" },
-      }).then((rows) => withParentNames(scope.companyId, rows)),
+      codingAccounts(scope.companyId),
       prisma.account.findMany({
         where: { ...scope.where, isActive: true, subtype: { in: ["CASH", "CREDIT_CARD"] } },
         orderBy: { code: "asc" },
@@ -185,7 +184,7 @@ export default async function RecurringBillsPage({
         ? prisma.vendor.findFirst({ where: { id: form.vendorId, companyId: inner.companyId } })
         : null,
     ]);
-    if (!expenseAccount) failTo(back, "Expense account not found in this company");
+    if (!expenseAccount) failTo(back, "That account is not in this company’s chart");
     if (form.vendorId && !vendor) failTo(back, "Vendor not found in this company");
 
     const template = await prisma.recurringBillTemplate.create({
@@ -618,13 +617,9 @@ export default async function RecurringBillsPage({
               />
             </Field>
 
-            <Field label="Expense account">
+            <Field label="Account">
               <Select name="expenseAccountId" defaultValue={editing?.expenseAccountId ?? ""}>
-                {expenseAccounts.map((account) => (
-                  <option key={account.id} value={account.id}>
-                    {account.code} — {account.name}
-                  </option>
-                ))}
+                <AccountOptions groups={accounts} />
               </Select>
             </Field>
 

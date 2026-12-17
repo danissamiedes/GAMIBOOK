@@ -3903,3 +3903,36 @@ appears even when nothing is outstanding, where bill payments offers a payee
 with nothing owing a dead end. And a customer with invoices in more than one
 currency is warned rather than refused on submit, since a payment settles one
 currency at a time.
+
+## An expense is coded to the whole chart, not only the expense accounts
+
+The field was called "Expense account" and offered the 5000s and 6000s. It is
+called "Account" now and offers the whole chart of accounts, grouped.
+
+Half of what a business pays for is not an expense. Equipment and deposits are
+assets, a loan repayment settles a liability, an owner taking money out is
+equity. Offering only the expense accounts did not stop any of those being
+recorded — it forced them into the profit and loss, where they overstate the
+month's costs and understate what the business owns. A bookkeeper knows which
+account a purchase belongs in; the form's job is to let them say so.
+
+**Two accounts are held back, and only two.** A/R and A/P are control accounts
+whose balances *are* the aging reports (SPEC §4.2), so every movement in them
+has to come from the document that caused it. Paying a bill is a bill payment,
+not an expense coded to A/P — coded that way the ledger would show the vendor
+paid while the bill still said unpaid, and nothing would say which was right.
+Every other system account stays on offer, including sales tax payable and
+undeposited funds, because those are ordinary places for money to land.
+
+**Grouped, with expenses first.** One flat list in code order would have buried
+the accounts most of these actually use under the balance sheet, and made the
+first option — the one the form lands on when nothing else chooses — the
+operating bank account. The groups are an `optgroup` each, so the browser
+renders a heading nobody can select and it stays obvious that a purchase coded
+under Assets is not an expense.
+
+**One rule, one place.** `codingAccounts()` is what every screen that codes a
+payable asks: recording an expense or a bill, correcting one, a consultant's
+bill, a recurring template, a receipt from the inbox, and the account a vendor
+credit reverses. They were six copies of the same query before, and six copies
+is how the credit ends up unable to name the account its bill was coded to.

@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { isoDate, today } from "@/lib/dates";
+import { AccountOptions } from "@/components/account-options";
+import { firstCodingAccount, type AccountGroup } from "@/lib/ledger/coding-accounts";
 import { Button, Card, Field, Input, Select } from "@/components/ui";
 
 type Option = { id: string; code: string; name: string };
@@ -40,7 +42,7 @@ export function ExpenseForm({
   parties,
   partyLabel,
   partyRequired,
-  expenseAccounts,
+  accounts,
   paymentAccounts,
   baseCurrency,
   cancelHref,
@@ -53,7 +55,8 @@ export function ExpenseForm({
   parties: Party[];
   partyLabel: string;
   partyRequired: boolean;
-  expenseAccounts: Option[];
+  /** The whole chart, grouped — not only the expense accounts (SPEC §8.2). */
+  accounts: AccountGroup[];
   paymentAccounts: Option[];
   baseCurrency: string;
   cancelHref: string;
@@ -157,17 +160,16 @@ export function ExpenseForm({
             </Field>
           </div>
 
-          <Field label="Expense account">
+          <Field
+            label="Account"
+            hint="Where it belongs in the books. Not every purchase is an expense — equipment is an asset, a loan repayment settles a liability."
+          >
             <Select
               name="expenseAccountId"
-              defaultValue={editing?.expenseAccountId ?? expenseAccounts[0]?.id}
+              defaultValue={editing?.expenseAccountId ?? firstCodingAccount(accounts)}
               required
             >
-              {expenseAccounts.map((account) => (
-                <option key={account.id} value={account.id}>
-                  {account.code} — {account.name}
-                </option>
-              ))}
+              <AccountOptions groups={accounts} />
             </Select>
           </Field>
 

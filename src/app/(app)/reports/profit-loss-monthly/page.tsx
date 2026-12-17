@@ -8,9 +8,10 @@ import {
 } from "@/lib/reports/profit-loss-by-month";
 import { formatAccountingDate, isoDate, today } from "@/lib/dates";
 import { reportRange } from "@/lib/reports/report-range";
-import { formatMoney } from "@/lib/currency";
 import { Card, EmptyState, PageHeader } from "@/components/ui";
 import { ReportControls } from "@/components/report-controls";
+import { Amount } from "@/components/report-amount";
+import { accountDrill, drill } from "@/lib/reports/drill";
 import { seriesTree, totalLabel } from "@/lib/reports/tree";
 import { Fragment } from "react";
 
@@ -27,6 +28,8 @@ function Row({
   label,
   series,
   href,
+  monthHref,
+  totalHref,
   bold,
   indent,
   currency,
@@ -35,6 +38,13 @@ function Row({
   label: string;
   series: Series;
   href?: string;
+  /**
+   * Where a month's figure leads. Each column is its own period, so the link
+   * carries that month's dates rather than the report's — a figure that lands
+   * on the whole year is not a drill-down.
+   */
+  monthHref?: (index: number) => string | null;
+  totalHref?: string | null;
   bold?: boolean;
   /** 1 for an account line, 2 for a sub-account under one. */
   indent?: 1 | 2;
@@ -63,11 +73,17 @@ function Row({
       </th>
       {series.months.map((amount, index) => (
         <td key={index} className="whitespace-nowrap py-1.5 pl-6 text-right tabular-nums">
-          {formatMoney(amount.toFixed(2), currency)}
+          {/* A month with nothing in it leads nowhere: an empty detail page
+              is not an answer, it is a trip. */}
+          <Amount
+            value={amount}
+            currency={currency}
+            href={amount.isZero() ? null : (monthHref?.(index) ?? null)}
+          />
         </td>
       ))}
       <td className="whitespace-nowrap border-l border-slate-200 py-1.5 pl-6 text-right font-semibold tabular-nums dark:border-slate-700">
-        {formatMoney(series.total.toFixed(2), currency)}
+        <Amount value={series.total} currency={currency} href={totalHref} />
       </td>
     </tr>
   );
@@ -101,7 +117,18 @@ export default async function ProfitLossMonthlyPage({
   const report = await profitAndLossByMonth({ companyId: scope.companyId, from, to });
 
   const query = `from=${isoDate(from)}&to=${isoDate(to)}`;
-  const drill = (accountId: string) => `/reports/account/${accountId}?${query}`;
+  const range = { from, to };
+  /** The dates of one column, which is the period that column's figure is for. */
+  const month = (index: number) => ({
+    from: report.months[index].from,
+    to: report.months[index].to,
+  });
+
+  /** The accounts behind a summary line, so it drills like any other figure. */
+  const accountsIn = (...keys: (typeof report.sections)[number]["key"][]) =>
+    report.sections
+      .filter((section) => keys.includes(section.key))
+      .flatMap((section) => section.rows.map((row) => row.accountId));
 
   const empty = report.sections.every((section) => section.rows.length === 0);
 
@@ -129,12 +156,24 @@ export default async function ProfitLossMonthlyPage({
         </tr>
         {/* The parent's own line, then its sub-accounts, then the roll-up
             that adds them month by month. */}
-        {seriesTree(section.rows).map(({ row, depth, total }) =>
-          total ? (
+        {seriesTree(section.rows).map(({ row, depth, total }) => {
+          // A roll-up is the parent and its children together, and so is the
+          // list of lines behind it.
+          const group = total
+            ? [
+                row.accountId,
+                ...section.rows
+                  .filter((child) => child.parentId === row.accountId)
+                  .map((child) => child.accountId),
+              ]
+            : [];
+          return total ? (
             <Row
               key={`${row.accountId}-total`}
               label={totalLabel(row)}
               series={total}
+              monthHref={(index) => drill(group, month(index), totalLabel(row))}
+              totalHref={drill(group, range, totalLabel(row))}
               indent={1}
               currency={company.baseCurrency}
             />
@@ -143,15 +182,25 @@ export default async function ProfitLossMonthlyPage({
               key={row.accountId}
               label={`${row.code} ${row.name}`}
               series={row}
-              href={drill(row.accountId)}
+              href={accountDrill(row.accountId, range)}
+              monthHref={(index) => accountDrill(row.accountId, month(index))}
+              totalHref={accountDrill(row.accountId, range)}
               indent={depth === 1 ? 2 : 1}
               currency={company.baseCurrency}
             />
-          ),
-        )}
+          );
+        })}
         <Row
           label={`Total ${section.label.toLowerCase()}`}
           series={section}
+          monthHref={(index) =>
+            drill(accountsIn(section.key), month(index), `Total ${section.label.toLowerCase()}`)
+          }
+          totalHref={drill(
+            accountsIn(section.key),
+            range,
+            `Total ${section.label.toLowerCase()}`,
+          )}
           currency={company.baseCurrency}
           bold
         />
@@ -216,6 +265,8 @@ export default async function ProfitLossMonthlyPage({
                 <Row
                   label="Gross profit"
                   series={report.grossProfit}
+                  monthHref={(index) => drill(accountsIn("INCOME", "COST_OF_SALES"), month(index), "Gross profit")}
+                  totalHref={drill(accountsIn("INCOME", "COST_OF_SALES"), range, "Gross profit")}
                   currency={company.baseCurrency}
                   bold
                   rule
@@ -224,6 +275,8 @@ export default async function ProfitLossMonthlyPage({
                 <Row
                   label="Operating income"
                   series={report.operatingIncome}
+                  monthHref={(index) => drill(accountsIn("INCOME", "COST_OF_SALES", "EXPENSES"), month(index), "Operating income")}
+                  totalHref={drill(accountsIn("INCOME", "COST_OF_SALES", "EXPENSES"), range, "Operating income")}
                   currency={company.baseCurrency}
                   bold
                   rule
@@ -233,6 +286,8 @@ export default async function ProfitLossMonthlyPage({
                 <Row
                   label="Net income"
                   series={report.netIncome}
+                  monthHref={(index) => drill(accountsIn("INCOME", "COST_OF_SALES", "EXPENSES", "OTHER_INCOME", "OTHER_EXPENSE"), month(index), "Net income")}
+                  totalHref={drill(accountsIn("INCOME", "COST_OF_SALES", "EXPENSES", "OTHER_INCOME", "OTHER_EXPENSE"), range, "Net income")}
                   currency={company.baseCurrency}
                   bold
                   rule

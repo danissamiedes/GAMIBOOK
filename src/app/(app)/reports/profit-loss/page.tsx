@@ -5,10 +5,11 @@ import { sectionScope } from "@/lib/session-scope";
 import { profitAndLoss } from "@/lib/reports/profit-loss";
 import { formatAccountingDate, isoDate, today } from "@/lib/dates";
 import { reportRange } from "@/lib/reports/report-range";
-import { formatMoney } from "@/lib/currency";
 import { money, type Money } from "@/lib/money";
 import { Card, DataTable, EmptyState, PageHeader } from "@/components/ui";
 import { ReportControls } from "@/components/report-controls";
+import { Amount } from "@/components/report-amount";
+import { accountDrill, drill } from "@/lib/reports/drill";
 import { amountTree, totalLabel } from "@/lib/reports/tree";
 import { Fragment } from "react";
 
@@ -18,7 +19,9 @@ export const metadata = { title: pageTitle("Profit & Loss") };
 function Row({
   label,
   amount,
+  amountHref,
   priorAmount,
+  priorHref,
   href,
   weight,
   indent,
@@ -29,7 +32,11 @@ function Row({
 }: {
   label: string;
   amount: Money;
+  /** Where the figure leads: the lines it is made of, over this period. */
+  amountHref?: string | null;
   priorAmount?: Money | null;
+  priorHref?: string | null;
+  /** Where the label leads, when the line is one account. */
   href?: string;
   weight?: "medium" | "semibold";
   /** 1 for an account line, 2 for a sub-account under one. */
@@ -55,10 +62,16 @@ function Row({
           label
         )}
       </td>
-      <td className="py-1.5 text-right tabular-nums">{formatMoney(amount.toFixed(2), currency)}</td>
+      <td className="py-1.5 text-right tabular-nums">
+        <Amount value={amount} currency={currency} href={amountHref} />
+      </td>
       {compare ? (
         <td className="py-1.5 text-right tabular-nums text-slate-500">
-          {priorAmount ? formatMoney(priorAmount.toFixed(2), currency) : ""}
+          {priorAmount ? (
+            <Amount value={priorAmount} currency={currency} href={priorHref} />
+          ) : (
+            ""
+          )}
         </td>
       ) : null}
       <td className="py-1.5 text-right text-xs text-slate-500">{percent}</td>
@@ -99,8 +112,18 @@ export default async function ProfitLossPage({
   // export silently fell back to the fiscal year start — a CSV covering a
   // different period than the screen it was downloaded from.
   const query = `from=${isoDate(from)}&to=${isoDate(to)}`;
-  const drill = (accountId: string) =>
-    `/reports/account/${accountId}?from=${isoDate(from)}&to=${isoDate(to)}`;
+  /** This period, and the comparison column's period beside it. */
+  const range = { from, to };
+  const priorRange = { from: priorFrom, to: priorTo };
+
+  /** The accounts behind a summary line, so it drills like any other figure. */
+  const accountsIn = (
+    report: typeof current | null,
+    ...keys: (typeof current.sections)[number]["key"][]
+  ) =>
+    (report?.sections ?? [])
+      .filter((section) => keys.includes(section.key))
+      .flatMap((section) => section.rows.map((row) => row.accountId));
 
   const priorFor = (accountId: string): Money =>
     prior?.sections.flatMap((section) => section.rows).find((row) => row.accountId === accountId)
@@ -143,13 +166,25 @@ export default async function ProfitLossPage({
         {/* A parent keeps its own line, its sub-accounts follow indented, and
             the roll-up closes the group — so neither number has to be worked
             out by hand. */}
-        {amountTree(section.rows).map(({ row, depth, total }) =>
-          total ? (
+        {amountTree(section.rows).map(({ row, depth, total }) => {
+          // A roll-up is the parent and its children together, and so is the
+          // list of lines behind it.
+          const group = total
+            ? [
+                row.accountId,
+                ...section.rows
+                  .filter((child) => child.parentId === row.accountId)
+                  .map((child) => child.accountId),
+              ]
+            : [];
+          return total ? (
             <Row
               key={`${row.accountId}-total`}
               label={totalLabel(row)}
               amount={total}
+              amountHref={drill(group, range, totalLabel(row))}
               priorAmount={priorRollUp(section.rows, row.accountId)}
+              priorHref={drill(group, priorRange, totalLabel(row))}
               indent={1}
               weight="medium"
               currency={company.baseCurrency}
@@ -161,26 +196,44 @@ export default async function ProfitLossPage({
               key={row.accountId}
               label={`${row.code} ${row.name}`}
               amount={row.amount}
+              amountHref={accountDrill(row.accountId, range)}
               priorAmount={priorFor(row.accountId)}
-              href={drill(row.accountId)}
+              priorHref={accountDrill(row.accountId, priorRange)}
+              href={accountDrill(row.accountId, range)}
               indent={depth === 1 ? 2 : 1}
               currency={company.baseCurrency}
               compare={compare}
               percent={percentOfIncome(row.amount)}
             />
-          ),
-        )}
+          );
+        })}
         <tr className="border-b border-slate-100 dark:border-slate-800/60">
           <td className="py-1.5 font-medium">Total {section.label.toLowerCase()}</td>
           <td className="py-1.5 text-right font-medium tabular-nums">
-            {formatMoney(section.total.toFixed(2), company.baseCurrency)}
+            <Amount
+              value={section.total}
+              currency={company.baseCurrency}
+              href={drill(
+                accountsIn(current, section.key),
+                range,
+                `Total ${section.label.toLowerCase()}`,
+              )}
+            />
           </td>
           {compare ? (
             <td className="py-1.5 text-right tabular-nums text-slate-500">
-              {formatMoney(
-                (prior?.sections.find((s) => s.key === section.key)?.total ?? money(0)).toFixed(2),
-                company.baseCurrency,
-              )}
+              {/* The prior column's own accounts, not this period's: an
+                  account posted to only last year still belongs in its
+                  total, and the figure beside the link says so. */}
+              <Amount
+                value={prior?.sections.find((s) => s.key === section.key)?.total ?? money(0)}
+                currency={company.baseCurrency}
+                href={drill(
+                  accountsIn(prior, section.key),
+                  priorRange,
+                  `Total ${section.label.toLowerCase()}`,
+                )}
+              />
             </td>
           ) : null}
           <td />
@@ -240,7 +293,9 @@ export default async function ProfitLossPage({
               <Row
                 label="Gross profit"
                 amount={current.grossProfit}
+                amountHref={drill(accountsIn(current, "INCOME", "COST_OF_SALES"), range, "Gross profit")}
                 priorAmount={prior?.grossProfit}
+                priorHref={drill(accountsIn(prior, "INCOME", "COST_OF_SALES"), priorRange, "Gross profit")}
                 weight="semibold"
                 rule
                 currency={company.baseCurrency}
@@ -251,7 +306,9 @@ export default async function ProfitLossPage({
               <Row
                 label="Operating income"
                 amount={current.operatingIncome}
+                amountHref={drill(accountsIn(current, "INCOME", "COST_OF_SALES", "EXPENSES"), range, "Operating income")}
                 priorAmount={prior?.operatingIncome}
+                priorHref={drill(accountsIn(prior, "INCOME", "COST_OF_SALES", "EXPENSES"), priorRange, "Operating income")}
                 weight="semibold"
                 rule
                 currency={company.baseCurrency}
@@ -263,7 +320,9 @@ export default async function ProfitLossPage({
               <Row
                 label="Net income"
                 amount={current.netIncome}
+                amountHref={drill(accountsIn(current, "INCOME", "COST_OF_SALES", "EXPENSES", "OTHER_INCOME", "OTHER_EXPENSE"), range, "Net income")}
                 priorAmount={prior?.netIncome}
+                priorHref={drill(accountsIn(prior, "INCOME", "COST_OF_SALES", "EXPENSES", "OTHER_INCOME", "OTHER_EXPENSE"), priorRange, "Net income")}
                 weight="semibold"
                 rule
                 currency={company.baseCurrency}

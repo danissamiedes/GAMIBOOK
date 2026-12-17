@@ -55,6 +55,8 @@ export type BalanceSheet = {
     accounts: AccountBalanceRow[];
     contributed: Money;
     openingBalanceEquity: Money;
+    /** The account itself, where there is one, so the line can be drilled. */
+    openingBalanceAccountId: string | null;
     retainedEarnings: Money;
     /** What the RE account itself holds, before the roll-forward. */
     retainedEarningsPosted: Money;
@@ -204,6 +206,7 @@ export async function balanceSheet(options: {
       accounts: contributedRows,
       contributed,
       openingBalanceEquity,
+      openingBalanceAccountId: openingBalanceRow?.accountId ?? null,
       retainedEarnings,
       retainedEarningsPosted,
       priorYearEarnings,

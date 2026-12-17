@@ -9,6 +9,8 @@ import { formatMoney } from "@/lib/currency";
 import type { Money } from "@/lib/money";
 import { Alert, Card, DataTable, PageHeader } from "@/components/ui";
 import { ReportControls } from "@/components/report-controls";
+import { Amount } from "@/components/report-amount";
+import { accountDrill, drill, type DrillRange } from "@/lib/reports/drill";
 import { amountTree, totalLabel } from "@/lib/reports/tree";
 
 export const metadata = { title: pageTitle("Balance Sheet") };
@@ -26,11 +28,11 @@ type GroupRow = {
 function AccountRows({
   rows,
   currency,
-  hrefFor,
+  range,
 }: {
   rows: GroupRow[];
   currency: string;
-  hrefFor: (accountId: string) => string;
+  range: DrillRange;
 }) {
   return (
     <>
@@ -42,18 +44,38 @@ function AccountRows({
           <tr key={`${row.accountId}-total`} className="font-medium">
             <td className="py-1.5 pl-6">{totalLabel(row)}</td>
             <td className="py-1.5 text-right tabular-nums">
-              {formatMoney(total.toFixed(2), currency)}
+              <Amount
+                value={total}
+                currency={currency}
+                href={drill(
+                  [
+                    row.accountId,
+                    ...rows
+                      .filter((child) => child.parentId === row.accountId)
+                      .map((child) => child.accountId),
+                  ],
+                  range,
+                  totalLabel(row),
+                )}
+              />
             </td>
           </tr>
         ) : (
           <tr key={row.accountId}>
             <td className={`py-1.5 ${depth === 1 ? "pl-12" : "pl-6"}`}>
-              <Link className="underline decoration-dotted underline-offset-2" href={hrefFor(row.accountId)}>
+              <Link
+                className="underline decoration-dotted underline-offset-2"
+                href={accountDrill(row.accountId, range)}
+              >
                 {row.code} {row.name}
               </Link>
             </td>
             <td className="py-1.5 text-right tabular-nums">
-              {formatMoney(row.amount.toFixed(2), currency)}
+              <Amount
+                value={row.amount}
+                currency={currency}
+                href={accountDrill(row.accountId, range)}
+              />
             </td>
           </tr>
         ),
@@ -75,7 +97,7 @@ function Group({
   rows,
   total,
   currency,
-  hrefFor,
+  range,
   lead,
   restLabel,
 }: {
@@ -83,14 +105,14 @@ function Group({
   rows: GroupRow[];
   total: Money;
   currency: string;
-  hrefFor: (accountId: string) => string;
+  range: DrillRange;
   lead?: { label: string; rows: GroupRow[]; total: Money };
   /** Names what follows the sub-block, so the rest is not read as more of it. */
   restLabel?: string;
 }) {
   const leading = lead && lead.rows.length > 0 ? lead : undefined;
   if (rows.length === 0 && !leading) return null;
-  const amount = (value: Money) => formatMoney(value.toFixed(2), currency);
+  const ids = (group: GroupRow[]) => group.map((row) => row.accountId);
   return (
     <>
       <tr>
@@ -107,10 +129,16 @@ function Group({
             </td>
             <td />
           </tr>
-          <AccountRows rows={leading.rows} currency={currency} hrefFor={hrefFor} />
+          <AccountRows rows={leading.rows} currency={currency} range={range} />
           <tr>
             <td className="py-1.5 pl-3 font-medium">Total {leading.label.toLowerCase()}</td>
-            <td className="py-1.5 text-right font-medium tabular-nums">{amount(leading.total)}</td>
+            <td className="py-1.5 text-right font-medium tabular-nums">
+              <Amount
+                value={leading.total}
+                currency={currency}
+                href={drill(ids(leading.rows), range, `Total ${leading.label.toLowerCase()}`)}
+              />
+            </td>
           </tr>
         </>
       ) : null}
@@ -120,10 +148,22 @@ function Group({
           <td />
         </tr>
       ) : null}
-      <AccountRows rows={rows} currency={currency} hrefFor={hrefFor} />
+      <AccountRows rows={rows} currency={currency} range={range} />
       <tr className="border-b border-slate-100 dark:border-slate-800/60">
         <td className="py-1.5 font-medium">Total {label.toLowerCase()}</td>
-        <td className="py-1.5 text-right font-medium tabular-nums">{amount(total)}</td>
+        <td className="py-1.5 text-right font-medium tabular-nums">
+          {/* The whole group, the leading sub-block included: the figure
+              beside it counts both. */}
+          <Amount
+            value={total}
+            currency={currency}
+            href={drill(
+              [...ids(leading?.rows ?? []), ...ids(rows)],
+              range,
+              `Total ${label.toLowerCase()}`,
+            )}
+          />
+        </td>
       </tr>
     </>
   );
@@ -144,10 +184,21 @@ export default async function BalanceSheetPage({
   const asOf = period.asOf;
   const report = await balanceSheet({ companyId: scope.companyId, asOf });
 
-  const drill = (accountId: string) =>
-    `/reports/account/${accountId}?to=${isoDate(asOf)}`;
-
+  // A balance sheet is cumulative, so a figure on it is everything posted up
+  // to the date — no `from` at all.
+  const range = { to: asOf };
   const amount = (value: Money) => formatMoney(value.toFixed(2), company.baseCurrency);
+  const ids = (rows: { accountId: string }[]) => rows.map((row) => row.accountId);
+
+  const assetIds = [
+    ...ids(report.assets.current.cash.rows),
+    ...ids(report.assets.current.other.rows),
+    ...ids(report.assets.fixed.rows),
+  ];
+  const liabilityIds = [
+    ...ids(report.liabilities.current.rows),
+    ...ids(report.liabilities.longTerm.rows),
+  ];
 
   return (
     <>
@@ -185,7 +236,7 @@ export default async function BalanceSheetPage({
                 rows={report.assets.current.other.rows}
                 total={report.assets.current.total}
                 currency={company.baseCurrency}
-                hrefFor={drill}
+                range={range}
                 lead={{
                   label: report.assets.current.cash.label,
                   rows: report.assets.current.cash.rows,
@@ -193,10 +244,16 @@ export default async function BalanceSheetPage({
                 }}
                 restLabel={report.assets.current.other.label}
               />
-              <Group label="Fixed assets" rows={report.assets.fixed.rows} total={report.assets.fixed.total} currency={company.baseCurrency} hrefFor={drill} />
+              <Group label="Fixed assets" rows={report.assets.fixed.rows} total={report.assets.fixed.total} currency={company.baseCurrency} range={range} />
               <tr className="border-t-2 border-slate-300 font-semibold dark:border-slate-700">
                 <td className="pt-2">Total assets</td>
-                <td className="pt-2 text-right tabular-nums">{amount(report.assets.total)}</td>
+                <td className="pt-2 text-right tabular-nums">
+                  <Amount
+                    value={report.assets.total}
+                    currency={company.baseCurrency}
+                    href={drill(assetIds, range, "Total assets")}
+                  />
+                </td>
               </tr>
             </tbody>
           </DataTable>
@@ -211,18 +268,24 @@ export default async function BalanceSheetPage({
                 rows={report.liabilities.current.rows}
                 total={report.liabilities.current.total}
                 currency={company.baseCurrency}
-                hrefFor={drill}
+                range={range}
               />
               <Group
                 label="Long-term liabilities"
                 rows={report.liabilities.longTerm.rows}
                 total={report.liabilities.longTerm.total}
                 currency={company.baseCurrency}
-                hrefFor={drill}
+                range={range}
               />
               <tr className="border-b border-slate-200 font-medium dark:border-slate-800">
                 <td className="py-1.5">Total liabilities</td>
-                <td className="py-1.5 text-right tabular-nums">{amount(report.liabilities.total)}</td>
+                <td className="py-1.5 text-right tabular-nums">
+                  <Amount
+                    value={report.liabilities.total}
+                    currency={company.baseCurrency}
+                    href={drill(liabilityIds, range, "Total liabilities")}
+                  />
+                </td>
               </tr>
 
               <tr>
@@ -234,12 +297,20 @@ export default async function BalanceSheetPage({
               <AccountRows
                 rows={report.equity.accounts}
                 currency={company.baseCurrency}
-                hrefFor={drill}
+                range={range}
               />
               <tr>
                 <td className="py-1.5 pl-6">Opening balance equity</td>
                 <td className="py-1.5 text-right tabular-nums">
-                  {amount(report.equity.openingBalanceEquity)}
+                  <Amount
+                    value={report.equity.openingBalanceEquity}
+                    currency={company.baseCurrency}
+                    href={
+                      report.equity.openingBalanceAccountId
+                        ? accountDrill(report.equity.openingBalanceAccountId, range)
+                        : null
+                    }
+                  />
                 </td>
               </tr>
               <tr>
@@ -262,7 +333,19 @@ export default async function BalanceSheetPage({
                     since {formatAccountingDate(report.fiscalYearStart)}
                   </span>
                 </td>
-                <td className="py-1.5 text-right tabular-nums">{amount(report.equity.netIncome)}</td>
+                <td className="py-1.5 text-right tabular-nums">
+                  {/* The figure is a whole profit and loss, not a set of
+                      accounts, so it opens the statement that explains it —
+                      struck over the same dates. */}
+                  <Link
+                    className="underline decoration-dotted underline-offset-2"
+                    href={`/reports/profit-loss?from=${isoDate(
+                      report.fiscalYearStart,
+                    )}&to=${isoDate(asOf)}`}
+                  >
+                    {amount(report.equity.netIncome)}
+                  </Link>
+                </td>
               </tr>
               <tr className="border-b border-slate-200 font-medium dark:border-slate-800">
                 <td className="py-1.5">Total equity</td>

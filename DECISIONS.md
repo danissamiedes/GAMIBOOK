@@ -3936,3 +3936,42 @@ payable asks: recording an expense or a bill, correcting one, a consultant's
 bill, a recurring template, a receipt from the inbox, and the account a vendor
 credit reverses. They were six copies of the same query before, and six copies
 is how the credit ends up unable to name the account its bill was coded to.
+
+## Every figure on a statement is a link to the lines behind it
+
+The profit and loss, the P&L by month and the balance sheet print their amounts
+as links. Clicking one lands on the postings that figure is made of, over the
+period that figure was struck for.
+
+**The period travels with the figure, not with the screen.** The August column
+of a monthly P&L drills into August; the comparison column drills into the prior
+period; a balance sheet figure drills into everything posted up to the as-of
+date, with no start date at all, because that is what a balance is. A link that
+carried the report's whole range would state a different number than the one
+that was clicked, which is worse than no link.
+
+**One account goes to the account screen, several go to transaction detail.**
+`/reports/account/[id]` can show a running balance because there is one balance
+to run. A total — Total income, Total expenses, gross profit, a sub-account
+roll-up — is several accounts, so it goes to `/reports/transactions`, which
+carries the account ids and the figure's name in the URL and groups the lines by
+account with each account's own subtotal. Both are shareable and both let the
+period be changed without losing what is being looked at.
+
+**The subtotals come from the ledger, not from the rows on screen.** A long
+period is capped at a thousand lines so the page stays a page. Totals added from
+the surviving rows would disagree with the report the link was opened from, so
+the figures are grouped in SQL over every line in the period and the cap only
+decides how many are printed; the page says so when it has truncated.
+
+**A mixed set is totalled, not netted.** Add the figures of several expense
+accounts and you have total expenses. Add income and expense accounts the same
+way and you have income *plus* costs, which is a number on no statement. When
+the accounts behind a figure do not share a normal side, the debit and credit
+columns are totalled and no net is claimed.
+
+**A figure with no accounts behind it is not a link.** Retained earnings is
+computed from prior years rather than posted, and total equity and total
+liabilities and equity include it, so there is nothing honest for them to show.
+Net income on the balance sheet links to the profit and loss for the fiscal year
+to date instead, which is where that figure comes from.

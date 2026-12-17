@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import ExcelJS from "exceljs";
+import { money, sum } from "@/lib/money";
 import {
   cancelPurchaseOrder,
   deletePurchaseOrder,
@@ -226,29 +227,53 @@ describe("receiving turns it into a bill (SPEC §8.1a)", () => {
     ).rejects.toThrow(/cancelled/i);
   });
 
-  it("asks which account when the lines are coded to several", async () => {
+  it("carries the order's own coding onto the bill, line by line", async () => {
     const order = await draft({ accountIds: [fixture.code("6100").id, fixture.code("6200").id] });
     await issuePurchaseOrder({ companyId: fixture.company.id, purchaseOrderId: order.id });
-
-    await expect(
-      receivePurchaseOrder({
-        companyId: fixture.company.id,
-        purchaseOrderId: order.id,
-        date: ORDER_DATE,
-        reference: "CCL-3",
-      }),
-    ).rejects.toThrow(/more than one account/i);
 
     const bill = await receivePurchaseOrder({
       companyId: fixture.company.id,
       purchaseOrderId: order.id,
       date: ORDER_DATE,
       reference: "CCL-3",
+      userId: owner.id,
+      role: "OWNER",
+    });
+
+    const lines = await prisma.expenseLine.findMany({
+      where: { expenseId: bill.id },
+      orderBy: { lineNumber: "asc" },
+    });
+    expect(lines.map((line) => line.accountId)).toEqual([
+      fixture.code("6100").id,
+      fixture.code("6200").id,
+    ]);
+    expect(sum(lines.map((line) => money(line.amount))).toFixed(2)).toBe(bill.amount.toFixed(2));
+    // And the ledger shows the same split, not one lump.
+    const entry = await prisma.journalEntry.findFirstOrThrow({
+      where: { sourceType: "EXPENSE", sourceId: bill.id },
+      include: { lines: { orderBy: { lineNumber: "asc" } } },
+    });
+    expect(entry.lines).toHaveLength(3);
+  });
+
+  it("puts the lot on one account when the invoice came in coded that way", async () => {
+    const order = await draft({ accountIds: [fixture.code("6100").id, fixture.code("6200").id] });
+    await issuePurchaseOrder({ companyId: fixture.company.id, purchaseOrderId: order.id });
+
+    const bill = await receivePurchaseOrder({
+      companyId: fixture.company.id,
+      purchaseOrderId: order.id,
+      date: ORDER_DATE,
+      reference: "CCL-4",
       expenseAccountId: fixture.code("6200").id,
       userId: owner.id,
       role: "OWNER",
     });
+
     expect(bill.expenseAccountId).toBe(fixture.code("6200").id);
+    const lines = await prisma.expenseLine.findMany({ where: { expenseId: bill.id } });
+    expect(lines).toHaveLength(1);
   });
 
   it("will not cancel or delete one that has become a bill", async () => {

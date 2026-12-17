@@ -21,7 +21,7 @@ test("a vendor credit is recorded, applied to a bill, taken off and voided", asy
   const vendorId = await vendorSelect.locator("option").nth(1).getAttribute("value");
   await vendorSelect.selectOption(vendorId!);
   await page.locator("input[name='reference']").fill(`BILL-${stamp}`);
-  await page.locator("input[name='amount']").fill("10000");
+  await page.locator("input[name='line-0-amount']").fill("10000");
   await page.locator("input[name='description']").fill(`Lumber ${stamp}`);
   await page.getByRole("button", { name: "Record it" }).click();
   await expect(page).toHaveURL(/\/expenses\/[a-z0-9]+/);

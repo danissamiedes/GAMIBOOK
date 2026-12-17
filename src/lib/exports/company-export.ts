@@ -90,7 +90,7 @@ async function collectTables(companyId: string): Promise<Table[]> {
     }),
     prisma.expense.findMany({
       where: { companyId },
-      include: { vendor: true },
+      include: { vendor: true, lines: { orderBy: { lineNumber: "asc" } } },
       orderBy: { date: "asc" },
     }),
     prisma.billPayment.findMany({
@@ -483,6 +483,23 @@ async function collectTables(companyId: string): Promise<Table[]> {
           line.description,
           rate(line.quantity),
           rate(line.rate),
+          decimal(line.amount),
+          accountCode.get(line.accountId) ?? "",
+        ]),
+      ),
+    },
+    {
+      // The split a bill was coded to. The expense row carries its first
+      // line's account, which is the whole story for most of them and none of
+      // it for a bill covering two things.
+      name: "expense-lines.csv",
+      header: ["date", "reference", "lineNumber", "description", "amount", "accountCode"],
+      rows: expenses.flatMap((expense) =>
+        expense.lines.map((line) => [
+          date(expense.date),
+          expense.reference ?? "",
+          line.lineNumber,
+          line.description ?? "",
           decimal(line.amount),
           accountCode.get(line.accountId) ?? "",
         ]),

@@ -1,0 +1,159 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import { AccountOptions } from "@/components/account-options";
+import { Button, Input, Select } from "@/components/ui";
+import { LINE_GRID_HINT, useLineGrid } from "@/components/line-grid";
+import { RowGrip } from "@/components/row-grip";
+import type { AccountGroup } from "@/lib/ledger/coding-accounts";
+
+export type ExpenseLine = {
+  description: string;
+  accountId: string;
+  amount: string;
+};
+
+/**
+ * What a bill or an expense is split across (SPEC §8.2).
+ *
+ * A supplier's invoice is rarely one account — rent with the association dues
+ * on it, materials with the delivery charge, a repair with the parts listed
+ * separately. One line per account, and the total is added up rather than
+ * typed, because a total somebody types beside lines that disagree with it is
+ * a bill that will be paid for the wrong amount.
+ *
+ * No quantity and no rate. A bill states amounts; the unit counts behind them
+ * belong on a purchase order, which already has them.
+ */
+export function ExpenseLineEditor({
+  accounts,
+  defaultAccountId,
+  initialLines,
+}: {
+  /** The whole chart, grouped (SPEC §8.2). */
+  accounts: AccountGroup[];
+  defaultAccountId?: string;
+  /** The lines this expense already has, when correcting one. */
+  initialLines?: ExpenseLine[];
+}) {
+  const blank = (): ExpenseLine => ({
+    description: "",
+    accountId: defaultAccountId ?? "",
+    amount: "",
+  });
+
+  // Seeded once: re-seeding on every render would overwrite a half-typed row.
+  const [lines, setLines] = useState<ExpenseLine[]>(
+    initialLines && initialLines.length > 0 ? initialLines : [blank()],
+  );
+  const { gridProps, addRow, removeRow, dragHandleProps, draggingIndex } = useLineGrid({
+    setLines,
+    blank,
+    minLines: 1,
+  });
+
+  const update = (index: number, patch: Partial<ExpenseLine>) =>
+    setLines((current) => current.map((line, i) => (i === index ? { ...line, ...patch } : line)));
+
+  const parse = (value: string) => {
+    const parsed = Number.parseFloat(value.replace(/,/g, "").trim());
+    return Number.isFinite(parsed) ? parsed : 0;
+  };
+
+  const amounts = useMemo(() => lines.map((line) => parse(line.amount)), [lines]);
+  const total = amounts.reduce((sum, amount) => sum + amount, 0);
+  const fmt = (value: number) =>
+    value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+  return (
+    <div className="space-y-3">
+      <div className="overflow-x-auto" {...gridProps}>
+        <table className="w-full min-w-[640px] text-sm">
+          <thead>
+            <tr className="text-left text-xs uppercase tracking-wide text-slate-500">
+              <th className="pb-2">Description</th>
+              <th className="pb-2">Account</th>
+              <th className="pb-2 w-40 pr-2 text-right">Amount</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {lines.map((line, index) => (
+              <tr
+                key={index}
+                className={
+                  draggingIndex === index ? "bg-brand-50 shadow-sm dark:bg-slate-800/70" : undefined
+                }
+              >
+                <td className="py-1 pr-2">
+                  <Input
+                    name={`line-${index}-description`}
+                    placeholder="Optional"
+                    value={line.description}
+                    onChange={(event) => update(index, { description: event.target.value })}
+                  />
+                </td>
+                <td className="py-1 pr-2">
+                  <Select
+                    name={`line-${index}-accountId`}
+                    value={line.accountId}
+                    onChange={(event) => update(index, { accountId: event.target.value })}
+                    required
+                  >
+                    <option value="">Select…</option>
+                    <AccountOptions groups={accounts} />
+                  </Select>
+                </td>
+                <td className="py-1 pr-2">
+                  <Input
+                    name={`line-${index}-amount`}
+                    inputMode="decimal"
+                    className="text-right"
+                    value={line.amount}
+                    onChange={(event) => update(index, { amount: event.target.value })}
+                    required
+                  />
+                </td>
+                <td className="py-1 text-right whitespace-nowrap">
+                  <RowGrip
+                    index={index}
+                    count={lines.length}
+                    dragging={draggingIndex === index}
+                    handleProps={dragHandleProps(index)}
+                  />
+                  {lines.length > 1 ? (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      aria-label={`Remove line ${index + 1}`}
+                      onClick={() => removeRow(index)}
+                    >
+                      ×
+                    </Button>
+                  ) : null}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+          <tfoot>
+            <tr className="border-t border-slate-200 dark:border-slate-800">
+              <td className="pt-2" colSpan={2}>
+                <Button type="button" variant="secondary" onClick={addRow}>
+                  Add line
+                </Button>
+              </td>
+              {/* No currency on the total: the currency is a field on this
+                  same form and can still be changed, so a code printed here
+                  would be a claim the form cannot keep. */}
+              <td className="pt-2 pr-2 text-right font-semibold tabular-nums">
+                Total {fmt(total)}
+              </td>
+              <td />
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+      <p className="text-xs text-slate-500">{LINE_GRID_HINT}</p>
+    </div>
+  );
+}

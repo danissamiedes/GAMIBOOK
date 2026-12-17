@@ -16,9 +16,12 @@ test("an expense cannot be recorded without a reference", async ({ page }) => {
 
   // Recording is its own screen now.
   await page.goto("/expenses/new?tab=direct");
-  const form = page.locator("form").filter({ has: page.getByLabel("Amount") }).first();
+  const form = page
+    .locator("form")
+    .filter({ has: page.locator("input[name='line-0-amount']") })
+    .first();
   await form.getByLabel("Description").fill(`Unreferenced ${stamp}`);
-  await form.getByLabel("Amount").fill("100.00");
+  await form.locator("input[name='line-0-amount']").fill("100.00");
   await form.getByRole("button", { name: "Record it" }).click();
 
   // Nothing is submitted, and the cursor is put where the problem is.

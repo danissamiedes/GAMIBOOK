@@ -19,12 +19,23 @@ test("a miscoded expense is found, moved, and can be moved back", async ({ page 
   // ---- A posting in the wrong account ---------------------------------
   // Recording is its own screen now.
   await page.goto("/expenses/new?tab=direct");
-  const form = page.locator("form").filter({ has: page.getByLabel("Amount") }).first();
+  const form = page
+    .locator("form")
+    .filter({ has: page.locator("input[name='line-0-amount']") })
+    .first();
   await form.getByLabel("Description").fill(DESCRIPTION);
-  await form.getByLabel("Amount").fill("10000.00");
+  await form.locator("input[name='line-0-amount']").fill("10000.00");
   await form.getByLabel("Reference").fill(`REF-${stamp}`);
-  const expenseAccount = form.getByLabel("Account");
-  const wrong = (await expenseAccount.locator("option").first().textContent())?.trim() ?? "";
+  // The line's own account picker, and its first real option: the list leads
+  // with a "Select…" placeholder that is not an account.
+  const expenseAccount = form.locator("select[name='line-0-accountId']");
+  const wrong =
+    (
+      await expenseAccount
+        .locator("option:not([value=''])")
+        .first()
+        .textContent()
+    )?.trim() ?? "";
   await form.getByRole("button", { name: "Record it" }).click();
   await expect(page.getByText(DESCRIPTION).first()).toBeVisible();
 

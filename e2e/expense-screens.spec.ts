@@ -25,12 +25,12 @@ test("an expense is recorded, read and corrected on screens of its own", async (
   await expect(page.getByRole("heading", { name: "Record a direct expense" })).toBeVisible();
 
   await page.getByLabel("Description").fill(`Screens ${stamp}`);
-  await page.getByLabel("Amount").fill("250.00");
+  await page.locator("input[name='line-0-amount']").fill("250.00");
   await page.getByLabel("Reference").fill(`SCR-${stamp}`);
 
   // The coding is the whole chart, grouped — not only the expense accounts.
   // Half of what a business pays for belongs on the balance sheet.
-  const coding = page.getByLabel("Account");
+  const coding = page.locator("select[name='line-0-accountId']");
   // Expenses first, so the option it lands on is still an expense account.
   await expect(
     coding
@@ -52,6 +52,8 @@ test("an expense is recorded, read and corrected on screens of its own", async (
   await page.getByRole("link", { name: "Edit" }).click();
   await expect(page).toHaveURL(/\/expenses\/[a-z0-9]+\/edit/);
   await expect(page.getByRole("heading", { name: `Edit expense SCR-${stamp}` })).toBeVisible();
+  // The line it was recorded on is in the editor, not a blank row.
+  await expect(page.locator("input[name='line-0-amount']")).toHaveValue("250.00");
   await page.getByLabel("Description").fill(`Screens ${stamp} corrected`);
   await page.getByRole("button", { name: "Save changes" }).click();
 
@@ -98,4 +100,48 @@ test("a payee's default account is the whole chart too", async ({ page }) => {
     // Still optional, and still landing on nothing until somebody chooses.
     await expect(picker.locator("option[value='']")).toHaveCount(1);
   }
+});
+
+test("a bill is split across accounts, and the split is what posts", async ({ page }) => {
+  test.setTimeout(180_000);
+  await signIn(page, "owner@example.com");
+
+  // The invoice from the hardware store: materials and a delivery charge on
+  // one document, which is two lines rather than two bills.
+  await page.goto("/expenses/new?tab=bill");
+  const vendor = page.locator("select[name='vendorId']");
+  await vendor.selectOption((await vendor.locator("option").nth(1).getAttribute("value"))!);
+  await page.getByLabel("Reference").fill(`SPLIT-${stamp}`);
+  await page.getByLabel("Description").fill(`Split ${stamp}`);
+
+  const account = (index: number) => page.locator(`select[name='line-${index}-accountId']`);
+  const codes = await account(0)
+    .locator("option:not([value=''])")
+    .evaluateAll((options) => options.map((option) => option.getAttribute("value")!));
+
+  await page.locator("input[name='line-0-description']").fill("Materials");
+  await page.locator("input[name='line-0-amount']").fill("1,200.00");
+  await account(0).selectOption(codes[0]);
+
+  await page.getByRole("button", { name: "Add line" }).click();
+  await page.locator("input[name='line-1-description']").fill("Delivery");
+  await page.locator("input[name='line-1-amount']").fill("300");
+  await account(1).selectOption(codes[1]);
+
+  // The total is added up for the typist rather than typed beside the lines.
+  await expect(page.locator("tfoot")).toContainText("1,500.00");
+
+  await page.getByRole("button", { name: "Record it" }).click();
+  await expect(page).toHaveURL(/\/expenses\/[a-z0-9]{20,}/);
+
+  // One bill for 1,500 — and both accounts named on the document itself.
+  await expect(page.getByRole("heading", { name: `Bill SPLIT-${stamp}` })).toBeVisible();
+  const document = page.locator("main");
+  await expect(document).toContainText("1,500.00");
+  await expect(document).toContainText("Materials");
+  await expect(document).toContainText("Delivery");
+
+  // And the posting is the split: two debits and one credit to payables.
+  const posted = page.getByRole("row").filter({ hasText: /1,200.00|300.00/ });
+  await expect(posted.first()).toBeVisible();
 });

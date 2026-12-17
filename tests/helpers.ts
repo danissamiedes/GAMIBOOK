@@ -14,7 +14,7 @@ export async function resetDatabase() {
   // exactly the kind of hole these guards exist to close.
   await prisma.$executeRawUnsafe(`
     TRUNCATE TABLE
-      "BillPaymentApplication", "BillPayment", "Expense",
+      "BillPaymentApplication", "BillPayment", "ExpenseLine", "Expense",
       "WorkOrderLine", "WorkOrder", "Vendor",
       "PaymentApplication", "Payment", "InvoiceLine", "Invoice",
       "SalesOrderLine", "SalesOrder",

@@ -58,6 +58,7 @@ export default async function ExpensePage({
     include: {
       vendor: { select: { id: true, name: true, kind: true } },
       receipt: { select: { id: true } },
+      lines: { orderBy: { lineNumber: "asc" } },
       workOrder: { select: { id: true, workOrderNumber: true } },
       creditApplications: {
         orderBy: { createdAt: "asc" },
@@ -91,7 +92,13 @@ export default async function ExpensePage({
     prisma.account.findMany({
       where: {
         companyId: scope.companyId,
-        id: { in: [expense.expenseAccountId, expense.paymentAccountId ?? ""] },
+        id: {
+          in: [
+            ...expense.lines.map((line) => line.accountId),
+            expense.expenseAccountId,
+            expense.paymentAccountId ?? "",
+          ],
+        },
       },
       select: { parentId: true, id: true, code: true, name: true },
     }).then((rows) => withParentNames(scope.companyId, rows)),
@@ -102,8 +109,18 @@ export default async function ExpensePage({
         })
       : Promise.resolve(null),
     prisma.journalEntry.findFirst({
-      where: { companyId: scope.companyId, sourceType: "EXPENSE", sourceId: expense.id },
-      orderBy: { postedAt: "asc" },
+      where: {
+        companyId: scope.companyId,
+        sourceType: "EXPENSE",
+        sourceId: expense.id,
+        // Not a reversal: correcting an expense reverses the original and
+        // posts again, so the newest entry of the three is the one that
+        // stands. The oldest was shown before, which meant a corrected bill
+        // displayed the posting it had been corrected away from. A voided one
+        // still shows its original, marked reversed — there is no repost.
+        reverses: { is: null },
+      },
+      orderBy: { entryNumber: "desc" },
       include: {
         lines: { orderBy: { lineNumber: "asc" }, include: { account: true } },
         reversedBy: { select: { id: true, entryNumber: true } },
@@ -316,10 +333,36 @@ export default async function ExpensePage({
                 </dd>
               </div>
             ) : null}
-            <Row
-              term="Coded to"
-              value={expenseAccount ? `${expenseAccount.code} ${expenseAccount.name}` : "—"}
-            />
+            {expense.lines.length > 1 ? (
+              /* A split bill has no single answer to "coded to", so the lines
+                 are listed instead of one of them standing in for the rest. */
+              <div className="flex gap-2">
+                <dt className="w-32 shrink-0 text-slate-500">Coded to</dt>
+                <dd className="flex-1 space-y-1">
+                  {expense.lines.map((line) => {
+                    const account = byId.get(line.accountId);
+                    return (
+                      <div key={line.id} className="flex justify-between gap-3">
+                        <span className="font-medium">
+                          {account ? `${account.code} ${account.name}` : "—"}
+                          {line.description ? (
+                            <span className="text-slate-500"> · {line.description}</span>
+                          ) : null}
+                        </span>
+                        <span className="tabular-nums">
+                          {formatMoney(line.amount.toFixed(2), expense.currency)}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </dd>
+              </div>
+            ) : (
+              <Row
+                term="Coded to"
+                value={expenseAccount ? `${expenseAccount.code} ${expenseAccount.name}` : "—"}
+              />
+            )}
             {bill ? (
               <Row
                 term="Owed on"

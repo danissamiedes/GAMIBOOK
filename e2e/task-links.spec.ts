@@ -22,7 +22,7 @@ test("the About link opens the bill, not the list of bills", async ({ page }) =>
     (await vendorSelect.locator("option").nth(1).getAttribute("value"))!,
   );
   await page.locator("input[name='reference']").fill(`TASKREF-${stamp}`);
-  await page.locator("input[name='amount']").fill("1234");
+  await page.locator("input[name='line-0-amount']").fill("1234");
   await page.locator("input[name='description']").fill(`Advance payment ${stamp}`);
   await page.getByRole("button", { name: "Record it" }).click();
   // An id, not just any segment: /expenses/new matches a loose pattern and

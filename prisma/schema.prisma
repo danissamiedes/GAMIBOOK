@@ -1020,6 +1020,7 @@ model Expense {
   workOrder          WorkOrder?                @relation("WorkOrderBill", fields: [workOrderId], references: [id])
   applications       BillPaymentApplication[]
   creditApplications VendorCreditApplication[]
+  lines              ExpenseLine[]
   receipt            ReceiptUpload?
   inboxMessage       InboxMessage?
   /// Set when this expense was recorded by a recurring template (SPEC §8.2a).
@@ -1029,6 +1030,24 @@ model Expense {
   @@index([companyId, kind, status])
   @@index([companyId, kind, date])
   @@index([companyId, vendorId])
+}
+
+/// SPEC §8.2. One bill, several accounts: rent and utilities on the same
+/// invoice are two lines, not two documents. A single-account expense has
+/// exactly one of these, so every reader can work from the lines alone.
+model ExpenseLine {
+  id          String  @id @default(cuid())
+  expenseId   String
+  lineNumber  Int
+  description String?
+  /// In the document's currency, like the expense's own amount.
+  amount      Decimal @db.Decimal(18, 2)
+  accountId   String
+
+  expense Expense @relation(fields: [expenseId], references: [id], onDelete: Cascade)
+
+  @@unique([expenseId, lineNumber])
+  @@index([accountId])
 }
 
 /// SPEC §8.1. One model for paying consultants and regular vendors alike,

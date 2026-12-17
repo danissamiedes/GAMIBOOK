@@ -1,7 +1,7 @@
 import type { Prisma, Role } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { PostingError } from "@/lib/errors";
-import { money, toCents } from "@/lib/money";
+import { money } from "@/lib/money";
 import { SYSTEM_ACCOUNTS } from "@/lib/ledger/accounts";
 import { systemAccount } from "@/lib/ledger/chart";
 import { accountingDate, postJournalEntry, reverseJournalEntry } from "@/lib/ledger/post";
@@ -13,7 +13,8 @@ import {
   snapshotEntry,
   whyNotErasable,
 } from "@/lib/ledger/erase";
-import { isBaseCurrency, toBase } from "@/lib/ledger/fx";
+import { isBaseCurrency } from "@/lib/ledger/fx";
+import { readExpenseLines, type ExpenseLineInput } from "./expense-lines";
 
 /**
  * Expenses (SPEC §8.2). Two shapes, both fully modelled:
@@ -48,6 +49,28 @@ export function requireReference(value: string | null | undefined): string {
   return reference;
 }
 
+/**
+ * Every account a line is coded to is in this company's chart and still open.
+ *
+ * Checked in one query rather than one per line: a bill split ten ways would
+ * otherwise cost ten round trips to say the same thing, and the message a
+ * person needs is which account is wrong, not which lookup failed.
+ */
+async function assertCodingAccounts(
+  tx: Prisma.TransactionClient,
+  companyId: string,
+  accountIds: string[],
+) {
+  const wanted = [...new Set(accountIds)];
+  const found = await tx.account.findMany({
+    where: { id: { in: wanted }, companyId, isActive: true },
+    select: { id: true },
+  });
+  if (found.length !== wanted.length) {
+    throw new PostingError("That account is not in this company’s chart");
+  }
+}
+
 export async function recordExpense(input: {
   companyId: string;
   kind: "DIRECT" | "BILL";
@@ -55,8 +78,12 @@ export async function recordExpense(input: {
   date: Date;
   currency: string;
   fxRate?: Prisma.Decimal.Value;
-  amount: Prisma.Decimal.Value;
-  expenseAccountId: string;
+  /** The total, when there is one line. Ignored when `lines` are given. */
+  amount?: Prisma.Decimal.Value;
+  /** The account, when there is one line. Ignored when `lines` are given. */
+  expenseAccountId?: string;
+  /** What the cost is split across (SPEC §8.2). One line is the common case. */
+  lines?: ExpenseLineInput[];
   /** Required for DIRECT, ignored for BILL. */
   paymentAccountId?: string | null;
   dueDate?: Date | null;
@@ -78,14 +105,6 @@ export async function recordExpense(input: {
 
     const reference = requireReference(input.reference);
 
-    const amount = toCents(money(input.amount));
-    if (amount.lessThanOrEqualTo(0)) throw new PostingError("An expense must be more than zero");
-
-    const expenseAccount = await tx.account.findFirst({
-      where: { id: input.expenseAccountId, companyId: input.companyId, isActive: true },
-    });
-    if (!expenseAccount) throw new PostingError("That account is not in this company’s chart");
-
     let vendor = null;
     if (input.vendorId) {
       vendor = await tx.vendor.findFirst({
@@ -103,7 +122,17 @@ export async function recordExpense(input: {
     if (foreign && fxRate.lessThanOrEqualTo(0)) {
       throw new PostingError("A foreign-currency expense needs an exchange rate");
     }
-    const baseAmount = toBase(amount, fxRate);
+
+    // The lines are the expense; the amount and the account on the header are
+    // what they add up to and what the first of them is coded to.
+    const split = readExpenseLines({
+      lines: input.lines,
+      expenseAccountId: input.expenseAccountId,
+      amount: input.amount,
+      fxRate,
+    });
+    const { amount, baseAmount } = split;
+    await assertCodingAccounts(tx, input.companyId, split.lines.map((line) => line.accountId));
 
     let paymentAccount = null;
     if (input.kind === "DIRECT") {
@@ -125,8 +154,16 @@ export async function recordExpense(input: {
         currency: input.currency.toUpperCase(),
         fxRate,
         paymentAccountId: paymentAccount?.id ?? null,
-        expenseAccountId: expenseAccount.id,
+        expenseAccountId: split.expenseAccountId,
         amount,
+        lines: {
+          create: split.lines.map((line) => ({
+            lineNumber: line.lineNumber,
+            description: line.description,
+            amount: line.amount,
+            accountId: line.accountId,
+          })),
+        },
         description: input.description,
         reference,
         receiptFileKey: input.receiptFileKey ?? null,
@@ -157,13 +194,17 @@ export async function recordExpense(input: {
         userId: input.userId,
         role: input.role,
         lines: [
-          {
-            accountId: expenseAccount.id,
-            debit: baseAmount,
-            description: input.description,
+          // One debit per line, so the ledger shows the split and not a
+          // single figure somebody has to open the document to understand.
+          ...split.lines.map((line) => ({
+            accountId: line.accountId,
+            debit: line.baseAmount,
+            description: line.description ?? input.description,
             vendorId: vendor?.id ?? null,
-            ...(foreign ? { currency: input.currency.toUpperCase(), fxRate, foreignAmount: amount } : {}),
-          },
+            ...(foreign
+              ? { currency: input.currency.toUpperCase(), fxRate, foreignAmount: line.amount }
+              : {}),
+          })),
           {
             accountId: creditAccountId,
             credit: baseAmount,
@@ -251,8 +292,12 @@ export async function updateExpense(input: {
   date: Date;
   currency: string;
   fxRate?: Prisma.Decimal.Value;
-  amount: Prisma.Decimal.Value;
-  expenseAccountId: string;
+  /** The total, when there is one line. Ignored when `lines` are given. */
+  amount?: Prisma.Decimal.Value;
+  /** The account, when there is one line. Ignored when `lines` are given. */
+  expenseAccountId?: string;
+  /** What the cost is split across. Replaces whatever the expense had. */
+  lines?: ExpenseLineInput[];
   paymentAccountId?: string | null;
   dueDate?: Date | null;
   description: string;
@@ -292,14 +337,6 @@ export async function updateExpense(input: {
     const kind = existing.kind;
     const reference = requireReference(input.reference);
 
-    const amount = toCents(money(input.amount));
-    if (amount.lessThanOrEqualTo(0)) throw new PostingError("An expense must be more than zero");
-
-    const expenseAccount = await tx.account.findFirst({
-      where: { id: input.expenseAccountId, companyId: input.companyId, isActive: true },
-    });
-    if (!expenseAccount) throw new PostingError("That account is not in this company’s chart");
-
     let vendor = null;
     if (input.vendorId) {
       vendor = await tx.vendor.findFirst({
@@ -316,7 +353,14 @@ export async function updateExpense(input: {
     if (foreign && fxRate.lessThanOrEqualTo(0)) {
       throw new PostingError("A foreign-currency expense needs an exchange rate");
     }
-    const baseAmount = toBase(amount, fxRate);
+    const split = readExpenseLines({
+      lines: input.lines,
+      expenseAccountId: input.expenseAccountId,
+      amount: input.amount,
+      fxRate,
+    });
+    const { amount, baseAmount } = split;
+    await assertCodingAccounts(tx, input.companyId, split.lines.map((line) => line.accountId));
 
     let paymentAccount = null;
     if (kind === "DIRECT") {
@@ -343,8 +387,20 @@ export async function updateExpense(input: {
         currency,
         fxRate,
         paymentAccountId: paymentAccount?.id ?? null,
-        expenseAccountId: expenseAccount.id,
+        expenseAccountId: split.expenseAccountId,
         amount,
+        // The correction's lines replace the original's outright: an edit that
+        // merged the two sets would leave the expense holding lines nobody
+        // typed, adding up to something other than its total.
+        lines: {
+          deleteMany: {},
+          create: split.lines.map((line) => ({
+            lineNumber: line.lineNumber,
+            description: line.description,
+            amount: line.amount,
+            accountId: line.accountId,
+          })),
+        },
         description: input.description,
         reference,
         receiptUrl: input.receiptUrl ?? null,
@@ -371,13 +427,13 @@ export async function updateExpense(input: {
         userId: input.userId,
         role: input.role,
         lines: [
-          {
-            accountId: expenseAccount.id,
-            debit: baseAmount,
-            description: input.description,
+          ...split.lines.map((line) => ({
+            accountId: line.accountId,
+            debit: line.baseAmount,
+            description: line.description ?? input.description,
             vendorId: vendor?.id ?? null,
-            ...(foreign ? { currency, fxRate, foreignAmount: amount } : {}),
-          },
+            ...(foreign ? { currency, fxRate, foreignAmount: line.amount } : {}),
+          })),
           {
             accountId: creditAccountId,
             credit: baseAmount,
@@ -447,6 +503,7 @@ export async function deleteExpense(input: {
         applications: { include: { billPayment: { select: { reversedAt: true } } } },
         vendor: { select: { name: true } },
         receipt: { select: { id: true } },
+        lines: { orderBy: { lineNumber: "asc" } },
       },
     });
     if (!expense) throw new PostingError("Expense not found in this company");
@@ -511,6 +568,14 @@ export async function deleteExpense(input: {
         isBillable: expense.isBillable,
         customerId: expense.customerId,
         createdAt: expense.createdAt.toISOString(),
+        // The split, so what was erased can be read back in full: the header's
+        // account is only the first line's.
+        lines: expense.lines.map((line) => ({
+          lineNumber: line.lineNumber,
+          accountId: line.accountId,
+          description: line.description,
+          amount: money(line.amount).toFixed(2),
+        })),
       },
       entry: snapshotEntry(entry!),
     };

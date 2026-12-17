@@ -4002,3 +4002,49 @@ account would hand those selects a value they do not hold, which a browser
 resolves by silently showing its first option instead. Those two screens check
 the default is in the list before using it, and fall back to the first expense
 account when it is not.
+
+## A bill or expense is split across accounts by lines
+
+The form had one account and one amount. It has a line editor now — description,
+account, amount, with the total added up at the foot — and the lines are the
+record: the expense's amount is their sum and the account on its header is the
+first line's.
+
+The invoice from the hardware store has materials on it and a delivery charge.
+On one line it is coded wrongly on purpose; as two documents it is one invoice
+number entered twice, which is how a bill ends up paid twice. Neither is a
+bookkeeping problem the books can detect afterwards, so the form had to stop
+causing it.
+
+**One debit per line, one credit for what is owed.** The ledger shows the split
+rather than a figure somebody has to open the document to understand. Each
+line is converted to the base currency on its own and the credit is the sum of
+those, rather than the total being converted once and the lines rounded to fit:
+the second way leaves a foreign-currency bill out by a cent and the posting is
+refused outright by the balance guard.
+
+**Both shapes stay callable.** `recordExpense` still takes a single account and
+amount, because an import row, a recurring template, a receipt from the inbox
+and a credit note each describe one cost on one account, and wrapping that in
+an array would be ceremony. Anything that passes the old shape gets exactly one
+line, and the migration wrote one for every expense already in the books — so
+no reader has to handle an expense without lines.
+
+**Amounts, not quantities and rates.** A bill states amounts. The unit counts
+behind them belong on a purchase order, which already has them, and carrying
+quantity × rate onto the bill would mean a typist re-deriving numbers the
+supplier already added up.
+
+**A received order keeps its coding.** A purchase order's lines each become a
+bill line on the account they were ordered under, and a work order's do the
+same — the work order already posted that way, but its bill said one account.
+Receiving an order coded to several accounts no longer asks which one to pick;
+naming one is still possible, for an invoice that arrives coded differently
+from the order.
+
+**A correction replaces the lines outright.** Merging the two sets would leave
+the expense holding lines nobody typed, adding up to something other than its
+total. The posting is amended the same way it always was: reversed and
+rewritten. While fixing that up, the document screen was made to show the
+posting that stands rather than the oldest one — a corrected bill had been
+showing the entry it was corrected away from.

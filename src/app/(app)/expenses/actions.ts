@@ -6,7 +6,8 @@ import { failTo } from "@/lib/fail";
 import { writeAudit } from "@/lib/audit";
 import { sectionScope } from "@/lib/session-scope";
 import { recordExpense, updateExpense } from "@/lib/payables/expenses";
-import { parseMoney } from "@/lib/money";
+import { money, parseMoney, type Money } from "@/lib/money";
+import { expenseLinesFromForm } from "@/lib/payables/expense-lines";
 import { parseAccountingDate, today } from "@/lib/dates";
 import { safeExternalUrl } from "@/lib/links";
 import { markInboxRecorded } from "@/lib/receipts/inbox";
@@ -26,6 +27,11 @@ import { PostingError } from "@/lib/errors";
 
 type Section = "VENDORS" | "CONSULTANTS";
 
+/** What the lines add up to, for the one-line summary an audit row carries. */
+function total(lines: { amount: unknown }[]): Money {
+  return lines.reduce<Money>((sum, line) => sum.plus(money(line.amount as never)), money(0));
+}
+
 /** Everything the two forms have in common, read once. */
 function readForm(formData: FormData) {
   return {
@@ -34,8 +40,8 @@ function readForm(formData: FormData) {
     dueDate: parseAccountingDate(String(formData.get("dueDate") || "")),
     currency: String(formData.get("currency") || "").toUpperCase(),
     fxRate: parseMoney(String(formData.get("fxRate") || "1")) ?? 1,
-    amount: parseMoney(String(formData.get("amount") || "")),
-    expenseAccountId: String(formData.get("expenseAccountId")),
+    /** The split, read straight off the line editor (SPEC §8.2). */
+    lines: expenseLinesFromForm(formData),
     paymentAccountId: String(formData.get("paymentAccountId") || "") || null,
     description: String(formData.get("description") || "").trim(),
     reference: String(formData.get("reference") || "").trim() || null,
@@ -52,7 +58,7 @@ async function create(section: Section, kind: "DIRECT" | "BILL", formData: FormD
     section === "CONSULTANTS"
       ? "/consultant-bills/new"
       : `/expenses/new?tab=${kind === "BILL" ? "bill" : "direct"}`;
-  if (!form.amount) failTo(back, "Enter the amount");
+  if (form.lines.length === 0) failTo(back, "Enter at least one line");
 
   if (section === "CONSULTANTS") {
     // A consultant's bill is owed to a consultant, and this screen cannot be
@@ -74,8 +80,7 @@ async function create(section: Section, kind: "DIRECT" | "BILL", formData: FormD
       dueDate: kind === "BILL" ? form.dueDate : null,
       currency: form.currency,
       fxRate: form.fxRate,
-      amount: form.amount!,
-      expenseAccountId: form.expenseAccountId,
+      lines: form.lines,
       paymentAccountId: kind === "DIRECT" ? form.paymentAccountId : null,
       description: form.description,
       reference: form.reference,
@@ -95,7 +100,7 @@ async function create(section: Section, kind: "DIRECT" | "BILL", formData: FormD
             : "bill.recorded",
       entityType: "Expense",
       entityId: expenseId,
-      summary: `${form.amount!.toFixed(2)} — ${form.description}`,
+      summary: `${total(form.lines).toFixed(2)} — ${form.description}`,
     });
   } catch (thrown) {
     if (thrown instanceof PostingError) failTo(back, thrown.message);
@@ -127,7 +132,7 @@ async function save(section: Section, formData: FormData) {
   const expenseId = String(formData.get("expenseId") || "");
   const back = `/expenses/${expenseId}/edit`;
   const form = readForm(formData);
-  if (!form.amount) failTo(back, "Enter the amount");
+  if (form.lines.length === 0) failTo(back, "Enter at least one line");
 
   // The expense must be one this section may touch, whatever the form says.
   const existing = await prisma.expense.findFirst({
@@ -147,8 +152,7 @@ async function save(section: Section, formData: FormData) {
       date: form.date,
       currency: form.currency,
       fxRate: form.fxRate,
-      amount: form.amount!,
-      expenseAccountId: form.expenseAccountId,
+      lines: form.lines,
       paymentAccountId: existing!.kind === "DIRECT" ? form.paymentAccountId : null,
       dueDate: existing!.kind === "BILL" ? form.dueDate : null,
       description: form.description,

@@ -37,6 +37,7 @@ export default async function EditExpensePage({
     include: {
       vendor: { select: { kind: true } },
       applications: { include: { billPayment: { select: { reversedAt: true } } } },
+      lines: { orderBy: { lineNumber: "asc" } },
     },
   });
   if (!expense) notFound();
@@ -115,10 +116,13 @@ export default async function EditExpensePage({
           vendorId: expense.vendorId,
           description: expense.description,
           reference: expense.reference,
-          amount: expense.amount.toFixed(2),
           currency: expense.currency,
           fxRate: expense.fxRate.toString(),
-          expenseAccountId: expense.expenseAccountId,
+          lines: expense.lines.map((line) => ({
+            description: line.description ?? "",
+            accountId: line.accountId,
+            amount: line.amount.toFixed(2),
+          })),
           paymentAccountId: expense.paymentAccountId,
           receiptUrl: expense.receiptUrl,
         }}

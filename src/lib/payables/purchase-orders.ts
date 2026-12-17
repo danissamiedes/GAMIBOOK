@@ -80,9 +80,9 @@ export async function issuePurchaseOrder(input: { companyId: string; purchaseOrd
  * is what posts to A/P. The order keeps its own record and the two point at
  * each other.
  *
- * One line, not many: an expense carries a single account, and a purchase
- * order's lines may be coded to several. Where they all share one account the
- * bill is coded to it; where they do not, the bill asks for one. Splitting a
+ * The order's lines become the bill's lines, each on the account it was
+ * ordered under. A caller may still name one account for the whole bill, for
+ * an invoice that arrives coded differently from the order; splitting a
  * received order across several bills is a bigger feature than this.
  */
 export async function receivePurchaseOrder(input: {
@@ -93,7 +93,7 @@ export async function receivePurchaseOrder(input: {
   dueDate?: Date | null;
   /** The vendor's own invoice number. Required, as on any expense. */
   reference: string;
-  /** Needed only when the order's lines are coded to more than one account. */
+  /** Optional: puts the whole bill on one account instead of the order's. */
   expenseAccountId?: string | null;
   userId?: string | null;
   role?: Role | null;
@@ -114,15 +114,6 @@ export async function receivePurchaseOrder(input: {
   }
   if (order.lines.length === 0) throw new PostingError("This order has no lines");
 
-  const accounts = new Set(order.lines.map((line) => line.expenseAccountId));
-  const accountId =
-    input.expenseAccountId ?? (accounts.size === 1 ? order.lines[0].expenseAccountId : null);
-  if (!accountId) {
-    throw new PostingError(
-      "This order is coded to more than one account — choose the one the bill should go to",
-    );
-  }
-
   const total = sum(order.lines.map((line) => money(line.amount)));
   if (total.lessThanOrEqualTo(0)) {
     throw new PostingError("A bill must be more than zero");
@@ -139,8 +130,22 @@ export async function receivePurchaseOrder(input: {
     dueDate: input.dueDate ?? null,
     currency: order.currency,
     fxRate: order.fxRate,
-    amount: total,
-    expenseAccountId: accountId,
+    // The order's own lines, each on the account it was ordered under —
+    // unless the caller named one account for the lot, which is how a bill
+    // that arrives coded differently from the order gets recorded.
+    ...(input.expenseAccountId
+      ? { amount: total, expenseAccountId: input.expenseAccountId }
+      : {
+          lines: order.lines
+            // A line worth nothing adds nothing to the bill and would only be
+            // refused for being zero.
+            .filter((line) => !money(line.amount).isZero())
+            .map((line) => ({
+              accountId: line.expenseAccountId,
+              amount: line.amount,
+              description: line.description,
+            })),
+        }),
     description: order.memo?.trim() || `Purchase order ${order.orderNumber ?? ""}`.trim(),
     reference: input.reference,
     userId: input.userId,

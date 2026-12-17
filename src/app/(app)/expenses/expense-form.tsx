@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { isoDate, today } from "@/lib/dates";
-import { AccountOptions } from "@/components/account-options";
 import { firstCodingAccount, type AccountGroup } from "@/lib/ledger/coding-accounts";
+import { ExpenseLineEditor, type ExpenseLine } from "./expense-line-editor";
 import { Button, Card, Field, Input, Select } from "@/components/ui";
 
 type Option = { id: string; code: string; name: string };
@@ -15,10 +15,10 @@ export type ExpenseFormValues = {
   vendorId: string | null;
   description: string;
   reference: string | null;
-  amount: string;
   currency: string;
   fxRate: string;
-  expenseAccountId: string;
+  /** What it was split across. A single-account expense has one. */
+  lines: ExpenseLine[];
   paymentAccountId: string | null;
   receiptUrl: string | null;
 };
@@ -141,38 +141,6 @@ export function ExpenseForm({
               ))}
             </Select>
           </Field>
-          <Field label="Amount">
-            <Input
-              name="amount"
-              inputMode="decimal"
-              required
-              defaultValue={editing?.amount ?? ""}
-            />
-          </Field>
-
-          <div className="sm:col-span-2">
-            <Field label="Description">
-              <Input
-                name="description"
-                required
-                defaultValue={editing?.description ?? startingFrom?.subject ?? ""}
-              />
-            </Field>
-          </div>
-
-          <Field
-            label="Account"
-            hint="Where it belongs in the books. Not every purchase is an expense — equipment is an asset, a loan repayment settles a liability."
-          >
-            <Select
-              name="expenseAccountId"
-              defaultValue={editing?.expenseAccountId ?? firstCodingAccount(accounts)}
-              required
-            >
-              <AccountOptions groups={accounts} />
-            </Select>
-          </Field>
-
           {kind === "BILL" ? (
             <Field label="Due date">
               <Input
@@ -209,6 +177,32 @@ export function ExpenseForm({
           <Field label={`Exchange rate (${baseCurrency} per unit)`}>
             <Input name="fxRate" inputMode="decimal" defaultValue={editing?.fxRate ?? "1"} />
           </Field>
+
+          <div className="sm:col-span-2">
+            <Field label="Description">
+              <Input
+                name="description"
+                required
+                defaultValue={editing?.description ?? startingFrom?.subject ?? ""}
+              />
+            </Field>
+          </div>
+
+          {/* The split. One line is the common case and looks like the single
+              account this field used to be; a bill covering two things is two
+              lines rather than two documents under one invoice number. */}
+          <div className="sm:col-span-2">
+            <p className="mb-1 text-sm font-medium">Accounts</p>
+            <p className="mb-2 text-xs text-slate-500 dark:text-slate-400">
+              Where it belongs in the books, and the total. Not every purchase is an expense —
+              equipment is an asset, a loan repayment settles a liability.
+            </p>
+            <ExpenseLineEditor
+              accounts={accounts}
+              defaultAccountId={firstCodingAccount(accounts)}
+              initialLines={editing?.lines}
+            />
+          </div>
 
           {showFileLink ? (
             <div className="sm:col-span-2">

@@ -662,6 +662,18 @@ export async function convertWorkOrderToBill(input: {
         baseTotal,
         balanceDue: fresh.total,
         expenseAccountId: principal.accountId,
+        // The order's lines become the bill's, so the document says what it is
+        // split across rather than the reader having to open the posting to
+        // find out. Kept as they are, deductions included: a recovered advance
+        // is a negative line on the work it is recovered from.
+        lines: {
+          create: fresh.lines.map((line) => ({
+            lineNumber: line.lineNumber,
+            description: line.description,
+            amount: line.amount,
+            accountId: line.accountId,
+          })),
+        },
         description: `Work order ${workOrder.workOrderNumber ?? ""}`.trim(),
         // The work order's number is the bill's reference: every expense has
         // one (SPEC §7.1), and this is the document it came from.

@@ -103,3 +103,29 @@ test("a balance sheet figure leads to everything up to the as-of date", async ({
     expect(toNumber((await total.textContent()) ?? "")).toBeCloseTo(assets.amount, 2);
   }
 });
+
+test("the trial balance's own figures lead to their lines", async ({ page }) => {
+  test.setTimeout(120_000);
+  await signIn(page, "owner@example.com");
+  await page.goto("/reports/trial-balance?from=2026-01-01&asOf=2026-12-31");
+
+  await expect(page.getByRole("heading", { name: "Trial Balance" })).toBeVisible();
+  const rows = page.locator("tbody a[href*='/reports/']");
+  test.skip((await rows.count()) === 0, "This book has nothing posted in the period");
+
+  // Both the account name and its figure lead to the same place, over the
+  // period in the controls above rather than the whole of the books.
+  const amount = page.locator("tbody td a[href*='to=2026-12-31']").last();
+  const href = (await amount.getAttribute("href")) ?? "";
+  expect(href).toContain("from=2026-01-01");
+
+  // And the report total leads to every line behind it, totalled on both
+  // sides because a trial balance spans both.
+  const total = page.getByRole("row", { name: /^Total/ }).last();
+  const grand = total.getByRole("link").first();
+  if ((await grand.count()) > 0) {
+    await grand.click();
+    await expect(page).toHaveURL(/\/reports\/(transactions|account)/);
+    await expect(page.getByText("01/01/2026 to 12/31/2026")).toBeVisible();
+  }
+});

@@ -183,7 +183,14 @@ export default async function NewWorkOrderPage({
             }))}
             accountLabel="Account"
             currency={consultants[0].defaultCurrency}
-            defaultAccountId={consultants[0].defaultAccountId ?? accounts[0]?.id}
+            defaultAccountId={
+              // Their default can be anywhere in the chart; these lines offer
+              // expenses and assets, so a default outside that list is dropped
+              // rather than left as a value the select does not hold.
+              accounts.some((account) => account.id === consultants[0].defaultAccountId)
+                ? (consultants[0].defaultAccountId ?? undefined)
+                : accounts[0]?.id
+            }
           />
 
           <Field label="Memo">

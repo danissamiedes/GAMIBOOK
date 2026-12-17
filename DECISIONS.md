@@ -3975,3 +3975,30 @@ computed from prior years rather than posted, and total equity and total
 liabilities and equity include it, so there is nothing honest for them to show.
 Net income on the balance sheet links to the profit and loss for the fiscal year
 to date instead, which is where that figure comes from.
+
+## The trial balance drills too, and the payee default is the whole chart
+
+Two follow-ons from the two changes above, both for the same reason: a rule
+that holds on three screens out of four is not a rule, it is a trap on the
+fourth.
+
+**The trial balance.** It is the first screen a figure gets questioned on, so
+every figure on it now leads to the lines behind it over the period in the
+controls — an account's debit or credit to that account, a sub-account roll-up
+to the parent and its children together, and the report total to every account
+on it. The report total lands on a page that totals the two columns rather than
+netting them, which is what a trial balance is: debits against credits, both
+stated, agreeing or not.
+
+**A payee's default account.** "Default expense account" offered the 5000s and
+6000s; it is "Default account" now and offers the whole grouped chart, the same
+list the bill itself offers. A vendor you buy equipment from defaults to the
+asset account instead of being corrected on every bill.
+
+**Where that default is not offered, it is dropped rather than shown wrong.**
+Purchase order and work order lines are deliberately expenses and assets — they
+are the things you buy — so a payee whose default is a liability or equity
+account would hand those selects a value they do not hold, which a browser
+resolves by silently showing its first option instead. Those two screens check
+the default is in the list before using it, and fall back to the first expense
+account when it is not.

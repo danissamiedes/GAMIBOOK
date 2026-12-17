@@ -3,8 +3,9 @@ import { prisma } from "@/lib/db";
 import { sectionScope } from "@/lib/session-scope";
 import { trialBalance } from "@/lib/ledger/reports";
 import { formatAccountingDate, isoDate, parseAccountingDate, today } from "@/lib/dates";
-import { formatMoney } from "@/lib/currency";
 import { totalLabel, typedSidesTree } from "@/lib/reports/tree";
+import { Amount } from "@/components/report-amount";
+import { accountDrill, drill } from "@/lib/reports/drill";
 import {
   Alert,
   Button,
@@ -20,8 +21,8 @@ export const metadata = { title: pageTitle("Trial Balance") };
 
 /**
  * Trial Balance (SPEC §12.3). Built early because it is the first debugging
- * tool. Drill-down arrives in Phase 5 and applies to this report too; the rows
- * already carry the account id it needs.
+ * tool, and the first place a figure gets questioned — so every figure on it
+ * leads to the lines behind it, over the period in the controls above.
  */
 export default async function TrialBalancePage({
   searchParams,
@@ -42,6 +43,19 @@ export default async function TrialBalancePage({
     from,
     includeZeroRows,
   });
+
+  /** The period every figure on this page was struck for. */
+  const range = { from, to: asOf };
+  /** A sub-account roll-up is the parent and its children together. */
+  const children = (parentId: string) =>
+    report.rows.filter((row) => row.parentId === parentId).map((row) => row.accountId);
+
+  /** The whole report: every account with a figure on it. */
+  const everything = drill(
+    report.rows.map((row) => row.accountId),
+    range,
+    "Trial balance",
+  );
 
   const csvHref = `/reports/trial-balance/csv?asOf=${isoDate(asOf)}${
     from ? `&from=${isoDate(from)}` : ""
@@ -116,14 +130,34 @@ export default async function TrialBalancePage({
                     <td className="py-1.5" />
                     <td className="py-1.5">{totalLabel(row)}</td>
                     <td className="py-1.5 text-right tabular-nums">
-                      {total.debit.isZero()
-                        ? ""
-                        : formatMoney(total.debit.toFixed(2), company.baseCurrency)}
+                      {total.debit.isZero() ? (
+                        ""
+                      ) : (
+                        <Amount
+                          value={total.debit}
+                          currency={company.baseCurrency}
+                          href={drill(
+                            [row.accountId, ...children(row.accountId)],
+                            range,
+                            totalLabel(row),
+                          )}
+                        />
+                      )}
                     </td>
                     <td className="py-1.5 text-right tabular-nums">
-                      {total.credit.isZero()
-                        ? ""
-                        : formatMoney(total.credit.toFixed(2), company.baseCurrency)}
+                      {total.credit.isZero() ? (
+                        ""
+                      ) : (
+                        <Amount
+                          value={total.credit}
+                          currency={company.baseCurrency}
+                          href={drill(
+                            [row.accountId, ...children(row.accountId)],
+                            range,
+                            totalLabel(row),
+                          )}
+                        />
+                      )}
                     </td>
                   </tr>
                 ) : (
@@ -146,14 +180,26 @@ export default async function TrialBalancePage({
                       </a>
                     </td>
                     <td className="py-1.5 text-right tabular-nums">
-                      {row.debit.isZero()
-                        ? ""
-                        : formatMoney(row.debit.toFixed(2), company.baseCurrency)}
+                      {row.debit.isZero() ? (
+                        ""
+                      ) : (
+                        <Amount
+                          value={row.debit}
+                          currency={company.baseCurrency}
+                          href={accountDrill(row.accountId, range)}
+                        />
+                      )}
                     </td>
                     <td className="py-1.5 text-right tabular-nums">
-                      {row.credit.isZero()
-                        ? ""
-                        : formatMoney(row.credit.toFixed(2), company.baseCurrency)}
+                      {row.credit.isZero() ? (
+                        ""
+                      ) : (
+                        <Amount
+                          value={row.credit}
+                          currency={company.baseCurrency}
+                          href={accountDrill(row.accountId, range)}
+                        />
+                      )}
                     </td>
                   </tr>
                 ),
@@ -164,11 +210,22 @@ export default async function TrialBalancePage({
                 <td className="py-2" colSpan={2}>
                   Total
                 </td>
+                {/* Every account on the report, which is every line posted in
+                    the period — the two columns are totalled there rather than
+                    netted, because a trial balance spans both sides. */}
                 <td className="py-2 text-right tabular-nums">
-                  {formatMoney(report.totalDebit.toFixed(2), company.baseCurrency)}
+                  <Amount
+                    value={report.totalDebit}
+                    currency={company.baseCurrency}
+                    href={everything}
+                  />
                 </td>
                 <td className="py-2 text-right tabular-nums">
-                  {formatMoney(report.totalCredit.toFixed(2), company.baseCurrency)}
+                  <Amount
+                    value={report.totalCredit}
+                    currency={company.baseCurrency}
+                    href={everything}
+                  />
                 </td>
               </tr>
             </tfoot>

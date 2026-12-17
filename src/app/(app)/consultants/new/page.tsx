@@ -1,8 +1,7 @@
 import { pageTitle } from "@/lib/brand";
 import Link from "next/link";
-import { prisma } from "@/lib/db";
 import { sectionScope } from "@/lib/session-scope";
-import { withParentNames } from "@/lib/ledger/account-tree";
+import { codingAccounts } from "@/lib/ledger/coding-accounts";
 import { ConsultantForm } from "../consultant-form";
 import { Button, PageHeader } from "@/components/ui";
 
@@ -16,11 +15,7 @@ export default async function NewConsultantPage({
   const scope = await sectionScope("CONSULTANTS");
   const { error } = await searchParams;
 
-  const expenseAccounts = await prisma.account.findMany({
-    where: { ...scope.where, isActive: true, type: "EXPENSE" },
-    orderBy: { code: "asc" },
-    select: { parentId: true, id: true, code: true, name: true },
-  }).then((rows) => withParentNames(scope.companyId, rows));
+  const accounts = await codingAccounts(scope.companyId);
 
   return (
     <>
@@ -31,7 +26,7 @@ export default async function NewConsultantPage({
         </Link>
       </div>
       <div className="max-w-xl">
-        <ConsultantForm editing={null} expenseAccounts={expenseAccounts} error={error} />
+        <ConsultantForm editing={null} accounts={accounts} error={error} />
       </div>
     </>
   );

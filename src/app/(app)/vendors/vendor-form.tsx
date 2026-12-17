@@ -2,6 +2,8 @@ import Link from "next/link";
 import type { Vendor } from "@prisma/client";
 import { SUPPORTED_CURRENCIES } from "@/lib/currency";
 import { Alert, Button, Card, Field, Input, Select } from "@/components/ui";
+import { AccountOptions } from "@/components/account-options";
+import type { AccountGroup } from "@/lib/ledger/coding-accounts";
 import { create, save } from "./actions";
 
 /**
@@ -10,12 +12,12 @@ import { create, save } from "./actions";
 export function VendorForm({
   editing,
   baseCurrency,
-  expenseAccounts,
+  accounts,
   error,
 }: {
   editing: Vendor | null;
   baseCurrency: string;
-  expenseAccounts: { id: string; code: string; name: string }[];
+  accounts: AccountGroup[];
   error?: string;
 }) {
   return (
@@ -59,14 +61,13 @@ export function VendorForm({
             ))}
           </Select>
         </Field>
-        <Field label="Default expense account">
+        <Field
+          label="Default account"
+          hint="Where their bills land unless the bill says otherwise. Not every payee is an expense — equipment is an asset, a lender is a liability."
+        >
           <Select name="defaultAccountId" defaultValue={editing?.defaultAccountId ?? ""}>
             <option value="">None</option>
-            {expenseAccounts.map((account) => (
-              <option key={account.id} value={account.id}>
-                {account.code} — {account.name}
-              </option>
-            ))}
+            <AccountOptions groups={accounts} />
           </Select>
         </Field>
         <Field label="Payment terms (days)">

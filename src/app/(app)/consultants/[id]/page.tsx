@@ -9,7 +9,7 @@ import { PartyTabs, PartyTransactions } from "@/components/party-transactions";
 import { partyTransactionCount, partyTransactions } from "@/lib/parties/transactions";
 import { isoDate, today } from "@/lib/dates";
 import { resolvePeriod } from "@/lib/reports/date-filter";
-import { withParentNames } from "@/lib/ledger/account-tree";
+import { codingAccounts } from "@/lib/ledger/coding-accounts";
 import { Alert, Button, PageHeader } from "@/components/ui";
 
 export const metadata = { title: pageTitle("Consultant") };
@@ -50,17 +50,13 @@ export default async function ConsultantPage({
   // Transactions is what the page opens on; Details is a deliberate click.
   const showing = tab === "details" ? "details" : "transactions";
 
-  const [consultant, company, expenseAccounts] = await Promise.all([
+  const [consultant, company, accounts] = await Promise.all([
     prisma.vendor.findFirst({
       where: { id, kind: "CONSULTANT", ...scope.where },
       include: { user: { select: { email: true } } },
     }),
     prisma.company.findFirstOrThrow({ where: { id: scope.companyId } }),
-    prisma.account.findMany({
-      where: { ...scope.where, isActive: true, type: "EXPENSE" },
-      orderBy: { code: "asc" },
-      select: { parentId: true, id: true, code: true, name: true },
-    }).then((rows) => withParentNames(scope.companyId, rows)),
+    codingAccounts(scope.companyId),
   ]);
   if (!consultant) notFound();
 
@@ -128,7 +124,7 @@ export default async function ConsultantPage({
           </h2>
           <ConsultantForm
             editing={consultant}
-            expenseAccounts={expenseAccounts}
+            accounts={accounts}
             error={error}
           />
         </section>

@@ -60,6 +60,13 @@ export default async function NewPurchaseOrderPage({
   // on an expense account rather than on whatever sorts first — which, by
   // code, is the bank.
   const firstExpense = accounts.find((account) => account.type === "EXPENSE") ?? accounts[0];
+  // A vendor's default account can be anywhere in the chart, and an order's
+  // lines are the things you buy — expenses and assets. A default outside that
+  // list would be a value the select does not hold, which the browser resolves
+  // by silently showing the first option instead.
+  const vendorDefault = accounts.some((account) => account.id === chosen.defaultAccountId)
+    ? (chosen.defaultAccountId ?? undefined)
+    : undefined;
 
   async function create(formData: FormData) {
     "use server";
@@ -192,7 +199,7 @@ export default async function NewPurchaseOrderPage({
             }))}
             accountLabel="Code to"
             currency={chosen.defaultCurrency}
-            defaultAccountId={chosen.defaultAccountId ?? firstExpense?.id}
+            defaultAccountId={vendorDefault ?? firstExpense?.id}
           />
 
           <div className="grid gap-4 sm:grid-cols-2">

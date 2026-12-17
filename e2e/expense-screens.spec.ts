@@ -80,3 +80,22 @@ test("a consultant bill is recorded on a screen of its own", async ({ page }) =>
   await expect(page.getByRole("heading", { name: "Record a consultant bill" })).toBeVisible();
   await expect(page.locator("select[name='vendorId']")).toBeVisible();
 });
+
+test("a payee's default account is the whole chart too", async ({ page }) => {
+  test.setTimeout(120_000);
+  await signIn(page, "owner@example.com");
+
+  // A vendor you buy equipment from should default to the asset account, not
+  // be corrected on every bill — so this picker holds what the bill's does.
+  for (const path of ["/vendors/new", "/consultants/new"]) {
+    await page.goto(path);
+    const picker = page.getByLabel("Default account");
+    await expect(
+      picker
+        .locator("optgroup")
+        .evaluateAll((groups) => groups.map((group) => group.getAttribute("label"))),
+    ).resolves.toEqual(["Expenses", "Assets", "Liabilities", "Equity", "Income"]);
+    // Still optional, and still landing on nothing until somebody chooses.
+    await expect(picker.locator("option[value='']")).toHaveCount(1);
+  }
+});

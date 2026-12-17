@@ -544,10 +544,22 @@ describe("committing", () => {
   });
 
   it("warns that the same file has been imported before", async () => {
-    const first = await stage();
+    // The same bytes, not a second workbook built from the same rows: the
+    // writer stamps the file with the time it was written, so re-generating it
+    // produces a different hash and this passed or failed on the clock.
+    const bytes = await workbook(ROWS);
+    const upload = () =>
+      stageSalesReceiptImport({
+        companyId: fixture.company.id,
+        fileName: "sales-receipts-july.xlsx",
+        bytes,
+        userId: owner.id,
+      });
+
+    const first = await upload();
     await commit(first.batchId);
 
-    const again = await stage();
+    const again = await upload();
     expect(again.duplicateOf).toMatchObject({ id: first.batchId, createdCount: 3 });
   });
 

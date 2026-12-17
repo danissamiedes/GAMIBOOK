@@ -9,7 +9,7 @@ import { PartyTabs, PartyTransactions } from "@/components/party-transactions";
 import { partyTransactionCount, partyTransactions } from "@/lib/parties/transactions";
 import { isoDate, today } from "@/lib/dates";
 import { resolvePeriod } from "@/lib/reports/date-filter";
-import { withParentNames } from "@/lib/ledger/account-tree";
+import { codingAccounts } from "@/lib/ledger/coding-accounts";
 import { Alert, Button, PageHeader } from "@/components/ui";
 
 export const metadata = { title: pageTitle("Vendor") };
@@ -46,14 +46,10 @@ export default async function VendorPage({
   // Transactions is what the page opens on; Details is a deliberate click.
   const showing = tab === "details" ? "details" : "transactions";
 
-  const [vendor, company, expenseAccounts] = await Promise.all([
+  const [vendor, company, accounts] = await Promise.all([
     prisma.vendor.findFirst({ where: { id, kind: "REGULAR", ...scope.where } }),
     prisma.company.findFirstOrThrow({ where: { id: scope.companyId } }),
-    prisma.account.findMany({
-      where: { ...scope.where, isActive: true, type: "EXPENSE" },
-      orderBy: { code: "asc" },
-      select: { parentId: true, id: true, code: true, name: true },
-    }).then((rows) => withParentNames(scope.companyId, rows)),
+    codingAccounts(scope.companyId),
   ]);
   if (!vendor) notFound();
 
@@ -122,7 +118,7 @@ export default async function VendorPage({
           <VendorForm
             editing={vendor}
             baseCurrency={company.baseCurrency}
-            expenseAccounts={expenseAccounts}
+            accounts={accounts}
             error={error}
           />
         </section>

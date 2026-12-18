@@ -6,6 +6,7 @@ import { codingAccounts } from "@/lib/ledger/coding-accounts";
 import { Alert, Button, PageHeader } from "@/components/ui";
 import { ExpenseForm } from "../../expenses/expense-form";
 import { createConsultantBill } from "../../expenses/actions";
+import { activeClasses } from "@/lib/classes/classes";
 
 export const metadata = { title: pageTitle("Record a consultant bill") };
 
@@ -18,7 +19,7 @@ export default async function NewConsultantBillPage({
   const scope = await sectionScope("CONSULTANTS");
   const params = await searchParams;
 
-  const [company, consultants, accounts] = await Promise.all([
+  const [company, consultants, accounts, classes] = await Promise.all([
     prisma.company.findFirstOrThrow({
       where: { id: scope.companyId },
       select: { baseCurrency: true },
@@ -29,6 +30,7 @@ export default async function NewConsultantBillPage({
       select: { id: true, name: true, defaultCurrency: true },
     }),
     codingAccounts(scope.companyId),
+    activeClasses(scope.companyId),
   ]);
 
   return (
@@ -53,6 +55,7 @@ export default async function NewConsultantBillPage({
         partyLabel="Consultant"
         partyRequired
         accounts={accounts}
+        classes={classes}
         paymentAccounts={[]}
         baseCurrency={company.baseCurrency}
         cancelHref="/consultant-bills"

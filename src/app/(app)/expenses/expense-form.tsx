@@ -2,6 +2,7 @@ import Link from "next/link";
 import { isoDate, today } from "@/lib/dates";
 import { firstCodingAccount, type AccountGroup } from "@/lib/ledger/coding-accounts";
 import { CodingLineEditor, type CodingLine } from "@/components/coding-line-editor";
+import type { ClassOption } from "@/lib/classes/classes";
 import { Button, Card, Field, Input, Select } from "@/components/ui";
 
 type Option = { id: string; code: string; name: string };
@@ -43,6 +44,7 @@ export function ExpenseForm({
   partyLabel,
   partyRequired,
   accounts,
+  classes = [],
   paymentAccounts,
   baseCurrency,
   cancelHref,
@@ -57,6 +59,8 @@ export function ExpenseForm({
   partyRequired: boolean;
   /** The whole chart, grouped — not only the expense accounts (SPEC §8.2). */
   accounts: AccountGroup[];
+  /** This book's classes. Empty and the Class column is not rendered. */
+  classes?: ClassOption[];
   paymentAccounts: Option[];
   baseCurrency: string;
   cancelHref: string;
@@ -199,6 +203,7 @@ export function ExpenseForm({
             </p>
             <CodingLineEditor
               accounts={accounts}
+              classes={classes}
               currency={currency}
               defaultAccountId={firstCodingAccount(accounts)}
               initialLines={editing?.lines}

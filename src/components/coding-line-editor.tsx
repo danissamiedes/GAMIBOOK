@@ -2,15 +2,19 @@
 
 import { useMemo, useState } from "react";
 import { AccountOptions } from "@/components/account-options";
+import { ClassSelect } from "@/components/class-select";
 import { Button, Input, Select } from "@/components/ui";
 import { LINE_GRID_HINT, useLineGrid } from "@/components/line-grid";
 import { RowGrip } from "@/components/row-grip";
 import type { AccountGroup } from "@/lib/ledger/coding-accounts";
+import type { ClassOption } from "@/lib/classes/classes";
 
 export type CodingLine = {
   description: string;
   accountId: string;
   amount: string;
+  /** Optional, and absent on a book with no classes (SPEC §12.1 extension). */
+  classId?: string;
 };
 
 /**
@@ -27,6 +31,7 @@ export type CodingLine = {
  */
 export function CodingLineEditor({
   accounts,
+  classes = [],
   currency,
   defaultAccountId,
   initialLines,
@@ -35,6 +40,12 @@ export function CodingLineEditor({
 }: {
   /** The whole chart, grouped (SPEC §8.2). */
   accounts: AccountGroup[];
+  /**
+   * This book's classes. Empty — which is every book until someone opens one —
+   * and the column is not rendered at all: no header, no field, nothing to
+   * tab past. The feature costs nothing to a book that does not use it.
+   */
+  classes?: ClassOption[];
   /** What the document is in. Fixed for the whole form, so the total says it. */
   currency: string;
   defaultAccountId?: string;
@@ -44,10 +55,12 @@ export function CodingLineEditor({
   descriptionRequired?: boolean;
   descriptionPlaceholder?: string;
 }) {
+  const classed = classes.length > 0;
   const blank = (): CodingLine => ({
     description: "",
     accountId: defaultAccountId ?? "",
     amount: "",
+    classId: "",
   });
 
   // Seeded once: re-seeding on every render would overwrite a half-typed row.
@@ -79,17 +92,21 @@ export function CodingLineEditor({
         {/* Fixed layout, and the description is the widest of the three: it
             is the column somebody types a sentence into, while the account is
             a picker and the amount is a dozen characters at most. */}
-        <table className="w-full min-w-[640px] table-fixed text-sm">
+        <table
+          className={`w-full table-fixed text-sm ${classed ? "min-w-[820px]" : "min-w-[640px]"}`}
+        >
           <colgroup>
-            <col className="w-[44%]" />
-            <col className="w-[30%]" />
-            <col className="w-[18%]" />
-            <col className="w-[8%]" />
+            <col className={classed ? "w-[32%]" : "w-[44%]"} />
+            <col className={classed ? "w-[26%]" : "w-[30%]"} />
+            {classed ? <col className="w-[18%]" /> : null}
+            <col className={classed ? "w-[16%]" : "w-[18%]"} />
+            <col className={classed ? "w-[8%]" : "w-[8%]"} />
           </colgroup>
           <thead>
             <tr className="text-left text-xs uppercase tracking-wide text-slate-500">
               <th className="pb-2">Description</th>
               <th className="pb-2">Account</th>
+              {classed ? <th className="pb-2">Class</th> : null}
               <th className="pb-2 pr-2 text-right">Amount</th>
               <th />
             </tr>
@@ -122,6 +139,17 @@ export function CodingLineEditor({
                     <AccountOptions groups={accounts} />
                   </Select>
                 </td>
+                {classed ? (
+                  <td className="py-1 pr-2">
+                    <ClassSelect
+                      name={`line-${index}-classId`}
+                      ariaLabel={`Class for line ${index + 1}`}
+                      value={line.classId ?? ""}
+                      classes={classes}
+                      onChange={(value) => update(index, { classId: value })}
+                    />
+                  </td>
+                ) : null}
                 <td className="py-1 pr-2">
                   <Input
                     name={`line-${index}-amount`}
@@ -155,7 +183,7 @@ export function CodingLineEditor({
           </tbody>
           <tfoot>
             <tr className="border-t border-slate-200 dark:border-slate-800">
-              <td className="pt-2" colSpan={2}>
+              <td className="pt-2" colSpan={classed ? 3 : 2}>
                 <Button type="button" variant="secondary" onClick={addRow}>
                   Add line
                 </Button>

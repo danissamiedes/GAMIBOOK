@@ -49,6 +49,8 @@ export type SalesReceiptLine = {
   amount: Prisma.Decimal.Value;
   /** Usually income; a deposit taken is a liability (SPEC §8.3). */
   incomeAccountId: string;
+  /** Optional class (SPEC §12.1 extension). Null means unclassified. */
+  classId?: string | null;
 };
 
 export type SalesReceiptInput = {
@@ -75,7 +77,13 @@ export type SalesReceiptInput = {
 
 /** A receipt's lines, checked and numbered, with what they come to. */
 type CheckedReceipt = {
-  lines: { lineNumber: number; description: string; amount: Money; accountId: string }[];
+  lines: {
+    lineNumber: number;
+    description: string;
+    amount: Money;
+    accountId: string;
+    classId: string | null;
+  }[];
   total: Money;
   reference: string | null;
 };
@@ -134,7 +142,13 @@ async function checkReceipt(input: {
     if (!line.incomeAccountId) {
       throw new SalesReceiptError(`Line ${index + 1} needs an account`, null);
     }
-    return { lineNumber: index + 1, description, amount, accountId: line.incomeAccountId };
+    return {
+      lineNumber: index + 1,
+      description,
+      amount,
+      accountId: line.incomeAccountId,
+      classId: line.classId ?? null,
+    };
   });
   const total: Money = sum(lines.map((line) => line.amount));
 
@@ -212,6 +226,7 @@ export async function recordSalesReceipt(
             rate: line.amount,
             amount: computeLine({ quantity: 1, rate: line.amount }),
             incomeAccountId: line.accountId,
+            classId: line.classId,
           })),
         },
       },
@@ -349,6 +364,7 @@ export async function updateSalesReceipt(input: {
         quantity: 1,
         rate: line.amount,
         incomeAccountId: line.accountId,
+        classId: line.classId,
       })),
       userId: input.userId,
       role: input.role,

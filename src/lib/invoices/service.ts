@@ -1,6 +1,7 @@
 import type { InvoiceStatus, Prisma, Role } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { PostingError } from "@/lib/errors";
+import { assertClasses } from "@/lib/classes/classes";
 import { money, sum, toCents } from "@/lib/money";
 import { SYSTEM_ACCOUNTS } from "@/lib/ledger/accounts";
 import { systemAccount } from "@/lib/ledger/chart";
@@ -34,6 +35,8 @@ export type InvoiceLineInput = {
   rate: Prisma.Decimal.Value;
   incomeAccountId: string;
   taxRateId?: string | null;
+  /** Optional class (SPEC §12.1 extension). Null means unclassified. */
+  classId?: string | null;
 };
 
 /** Line amount, computed rather than trusted from the form. */
@@ -138,11 +141,16 @@ async function invoicePostingLines(
       accountId: line.incomeAccountId,
       amount: money(line.amount),
       description: line.description,
+      classId: line.classId,
     })),
+    // Tax is not income and belongs to no part of the business: it is a
+    // liability owed to the bureau, so it stays unclassified however the
+    // lines that generated it were coded.
     ...[...taxByAccount].map(([accountId, amount]) => ({
       accountId,
       amount,
       description: "Sales tax",
+      classId: null as string | null,
     })),
   ];
 
@@ -170,6 +178,7 @@ async function invoicePostingLines(
       credit: entry.baseAmount,
       description: entry.line.description,
       customerId: fresh.customerId,
+      classId: entry.line.classId,
       ...(foreign ? { currency: fresh.currency, fxRate, foreignAmount: entry.line.amount } : {}),
     })),
   ];
@@ -359,6 +368,9 @@ export async function updateInvoice(input: {
       if (!customer) throw new PostingError("Customer not found in this company");
     }
 
+    // Proved before anything is undone, the way the accounts are.
+    await assertClasses(tx, input.companyId, input.lines.map((line) => line.classId));
+
     // Replaced wholesale rather than diffed. Line numbers are positional and a
     // diff would have to renumber anyway, so rewriting is both simpler and the
     // only version that cannot leave a stale line behind.
@@ -383,6 +395,7 @@ export async function updateInvoice(input: {
             amount: computeLine(line),
             incomeAccountId: line.incomeAccountId,
             taxRateId: line.taxRateId ?? null,
+            classId: line.classId ?? null,
           })),
         },
       },
@@ -544,6 +557,7 @@ export async function deleteInvoice(input: {
           amount: money(line.amount).toFixed(2),
           incomeAccountId: line.incomeAccountId,
           taxRateId: line.taxRateId,
+          classId: line.classId,
         })),
       },
       entry: snapshotEntry(entry!),

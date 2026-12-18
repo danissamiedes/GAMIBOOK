@@ -2,8 +2,10 @@
 
 import { useMemo, useState } from "react";
 import { Button, Input, Select } from "@/components/ui";
+import { ClassSelect } from "@/components/class-select";
 import { LINE_GRID_HINT, useLineGrid } from "@/components/line-grid";
 import { RowGrip } from "@/components/row-grip";
+import type { ClassOption } from "@/lib/classes/classes";
 
 type AccountOption = { id: string; code: string; name: string };
 
@@ -12,12 +14,14 @@ type Line = {
   description: string;
   debit: string;
   credit: string;
+  /** Optional, and absent on a book with no classes (SPEC §12.1 extension). */
+  classId?: string;
 };
 
 /** What a copied entry hands this editor to start from. */
 export type JournalEditorLine = Line;
 
-const EMPTY: Line = { accountId: "", description: "", debit: "", credit: "" };
+const EMPTY: Line = { accountId: "", description: "", debit: "", credit: "", classId: "" };
 
 /**
  * Manual journal entry lines. Keyboard-first, with a running total that shows
@@ -27,9 +31,19 @@ const EMPTY: Line = { accountId: "", description: "", debit: "", credit: "" };
  */
 export function JournalLineEditor({
   accounts,
+  classes = [],
   initialLines,
 }: {
   accounts: AccountOption[];
+  /**
+   * This book's classes. Empty and the column is not rendered.
+   *
+   * A manual entry is where an accrual, a depreciation charge or a correction
+   * is written, and those are exactly the figures a class report would
+   * otherwise be missing — so the column belongs here as much as on an
+   * invoice, even though nothing in the ledger requires it.
+   */
+  classes?: ClassOption[];
   /**
    * Lines to open with — a copied entry's, say. They are a starting point and
    * nothing more: the editor owns them from the first keystroke, and nothing
@@ -37,6 +51,7 @@ export function JournalLineEditor({
    */
   initialLines?: JournalEditorLine[];
 }) {
+  const classed = classes.length > 0;
   const [lines, setLines] = useState<Line[]>(() => {
     const given = (initialLines ?? []).map((line) => ({ ...EMPTY, ...line }));
     // Two lines is the floor whatever was handed over, so a copy of something
@@ -76,11 +91,12 @@ export function JournalLineEditor({
   return (
     <div className="space-y-3">
       <div className="overflow-x-auto" {...gridProps}>
-        <table className="w-full min-w-[640px] text-sm">
+        <table className={`w-full text-sm ${classed ? "min-w-[820px]" : "min-w-[640px]"}`}>
           <thead>
             <tr className="text-left text-xs uppercase tracking-wide text-slate-500">
               <th className="pb-2">Account</th>
               <th className="pb-2">Description</th>
+              {classed ? <th className="pb-2">Class</th> : null}
               <th className="pb-2 text-right">Debit</th>
               <th className="pb-2 text-right">Credit</th>
               <th />
@@ -121,6 +137,17 @@ export function JournalLineEditor({
                     }
                   />
                 </td>
+                {classed ? (
+                  <td className="py-1 pr-2">
+                    <ClassSelect
+                      name={`line-${index}-classId`}
+                      ariaLabel={`Class for line ${index + 1}`}
+                      value={line.classId ?? ""}
+                      classes={classes}
+                      onChange={(value) => update(index, { classId: value })}
+                    />
+                  </td>
+                ) : null}
                 <td className="py-1 pr-2">
                   <Input
                     name={`line-${index}-debit`}
@@ -166,7 +193,7 @@ export function JournalLineEditor({
           </tbody>
           <tfoot>
             <tr className="border-t border-slate-200 text-sm dark:border-slate-800">
-              <td className="pt-2" colSpan={2}>
+              <td className="pt-2" colSpan={classed ? 3 : 2}>
                 <Button type="button" variant="secondary" onClick={addRow}>
                   Add line
                 </Button>
@@ -181,7 +208,7 @@ export function JournalLineEditor({
             </tr>
             <tr>
               <td
-                colSpan={2}
+                colSpan={classed ? 3 : 2}
                 className="pt-1 text-right text-xs text-slate-500"
               >
                 Difference

@@ -78,6 +78,13 @@ export async function transactionDetail(options: {
   from?: Date | null;
   /** Inclusive. */
   to: Date;
+  /**
+   * Narrow to one class, the way the P&L by class drills (SPEC §12.1
+   * extension). `"none"` means the lines carrying no class — that report's
+   * Unclassified column — and is deliberately not the same as omitting this,
+   * which means every line whatever its class.
+   */
+  classId?: string | "none" | null;
   limit?: number;
 }): Promise<TransactionDetail> {
   const limit = options.limit ?? DETAIL_LINE_CAP;
@@ -101,6 +108,11 @@ export async function transactionDetail(options: {
   const ids = accounts.map((account) => account.id);
   const where = {
     accountId: { in: ids },
+    ...(options.classId === "none"
+      ? { classId: null }
+      : options.classId
+        ? { classId: options.classId }
+        : {}),
     entry: {
       companyId: options.companyId,
       date: { lte: options.to, ...(options.from ? { gte: options.from } : {}) },

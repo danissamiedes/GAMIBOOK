@@ -53,6 +53,7 @@ export type ErasableEntry = {
     description: string | null;
     customerId: string | null;
     vendorId: string | null;
+    classId: string | null;
     currency: string | null;
     fxRate: Prisma.Decimal | null;
     foreignAmount: Prisma.Decimal | null;
@@ -155,6 +156,7 @@ export function snapshotEntry(entry: ErasableEntry) {
       description: line.description,
       customerId: line.customerId,
       vendorId: line.vendorId,
+      classId: line.classId,
       currency: line.currency,
       fxRate: line.fxRate ? money(line.fxRate).toString() : null,
       foreignAmount: line.foreignAmount ? money(line.foreignAmount).toFixed(2) : null,

@@ -350,10 +350,10 @@ model Company {
   /// mail reaches all of them through the one connected mailbox because
   /// Gmail delivers every `docs+anything@` to `docs@`. Empty means this book
   /// does not take bills by email, and nothing is polled for it.
-  inboxAddress            String?
+  inboxAddress       String?
   /// The Drive folder forwarded attachments are filed in, created on the
   /// first one and remembered so they stay together.
-  inboxDriveFolderId      String?
+  inboxDriveFolderId String?
 
   /// How this company signs its outgoing documents (SPEC §10).
   ///
@@ -433,6 +433,7 @@ model Company {
   purchaseOrders            PurchaseOrder[]
   vendorCredits             VendorCredit[]
   reclassifications         Reclassification[]
+  classes                   Class[]
 
   @@index([organizationId])
 }
@@ -642,6 +643,11 @@ model JournalLine {
   customerId String?
   vendorId   String?
 
+  /// The class dimension — which part of the business this line belongs to.
+  /// Optional everywhere and null on most lines: the document's own lines
+  /// carry it, the cash, A/R and A/P sides that balance them do not.
+  classId String?
+
   /// Foreign-currency detail (SPEC §5). Null when the line is in base currency.
   currency      String?  @db.Char(3)
   fxRate        Decimal? @db.Decimal(18, 8)
@@ -651,6 +657,7 @@ model JournalLine {
   account        Account                 @relation(fields: [accountId], references: [id])
   customer       Customer?               @relation(fields: [customerId], references: [id])
   vendor         Vendor?                 @relation(fields: [vendorId], references: [id])
+  class          Class?                  @relation(fields: [classId], references: [id])
   /// Set once this line has been ticked on a bank statement (SPEC §8.4a).
   reconciled     BankReconciliationLine?
   /// Every time this line has been moved to another account (SPEC §18).
@@ -660,6 +667,60 @@ model JournalLine {
   @@index([accountId])
   @@index([customerId])
   @@index([vendorId])
+  @@index([classId])
+}
+
+/// A class — the second dimension on a line, beside the account (SPEC §12.1
+/// extension).
+///
+/// An account says *what* the money was: rent, consulting income, repairs. A
+/// class says *which part of the business* it belongs to: a branch, a
+/// property, a product line, a project. The chart of accounts answers the
+/// first question and should not be made to answer the second — a book that
+/// grows "Rent — Cebu" and "Rent — Manila" has stopped being a chart of
+/// accounts and started being a spreadsheet, and the day a third branch opens
+/// every report built on it is wrong.
+///
+/// Three things this is deliberately not.
+///
+/// **It is not required.** A line with no class is normal, not an error, and
+/// shows up on the report in a column of its own. A book that never opens a
+/// class never sees one: the field stays empty on every form and the report
+/// simply is not run.
+///
+/// **It is not a hierarchy.** Classes are a flat list. Sub-classes buy a
+/// rollup that a flat list plus a report already gives, and cost a parent
+/// field, a cycle check, a depth limit and a whole second way for totals to
+/// disagree with themselves.
+///
+/// **It is not a party.** `customerId` and `vendorId` on a journal line say
+/// who owes or is owed, and aging is built from them. A class says nothing
+/// about who; the two coexist on the same line.
+model Class {
+  id          String  @id @default(cuid())
+  companyId   String
+  name        String
+  /// Optional short code, the way accounts have one. Sorts the list and
+  /// prefixes the picker: "CEB — Cebu branch".
+  code        String?
+  description String?
+  /// False keeps the history and the report column but takes it off every
+  /// picker, the same way an inactive account behaves. Classes are never
+  /// deleted once anything is coded to them.
+  isActive    Boolean @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  company            Company             @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  journalLines       JournalLine[]
+  invoiceLines       InvoiceLine[]
+  expenseLines       ExpenseLine[]
+  purchaseOrderLines PurchaseOrderLine[]
+  salesOrderLines    SalesOrderLine[]
+
+  @@unique([companyId, name])
+  @@index([companyId, isActive])
 }
 
 /// SPEC §6.
@@ -732,25 +793,25 @@ model TaxRate {
 
 /// SPEC §7.1.
 model Invoice {
-  id            String        @id @default(cuid())
-  companyId     String
-  customerId    String
+  id             String        @id @default(cuid())
+  companyId      String
+  customerId     String
   /// NULL until issued; allocated in the same transaction as DRAFT -> ISSUED.
-  invoiceNumber String?
-  issueDate     DateTime      @db.Date
-  dueDate       DateTime      @db.Date
+  invoiceNumber  String?
+  issueDate      DateTime      @db.Date
+  dueDate        DateTime      @db.Date
   /// The customer's currency. Entered, displayed and emailed in it (SPEC §5).
-  currency      String        @db.Char(3)
+  currency       String        @db.Char(3)
   /// Base currency per unit of `currency`. 1 when they are the same.
-  fxRate        Decimal       @default(1) @db.Decimal(18, 8)
-  status        InvoiceStatus @default(DRAFT)
-  memo          String?
-  terms         String?
+  fxRate         Decimal       @default(1) @db.Decimal(18, 8)
+  status         InvoiceStatus @default(DRAFT)
+  memo           String?
+  terms          String?
   /// A sale paid on the spot (SPEC §8.3), posted as this invoice and the
   /// payment that settled it the same day. It is still an invoice in every
   /// other respect — this only says which screen it was recorded on, so the
   /// receipts can be listed without guessing at the terms text.
-  isSalesReceipt Boolean @default(false)
+  isSalesReceipt Boolean       @default(false)
 
   /// Document-currency figures.
   subtotal   Decimal @default(0) @db.Decimal(18, 2)
@@ -806,12 +867,17 @@ model InvoiceLine {
   amount          Decimal @db.Decimal(18, 2)
   incomeAccountId String
   taxRateId       String?
+  /// Optional (SPEC §12.1 extension). Carried through to the income line of
+  /// the posting, so the report reads the ledger and not this table.
+  classId         String?
 
   invoice Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
   item    Item?    @relation(fields: [itemId], references: [id])
   taxRate TaxRate? @relation(fields: [taxRateId], references: [id])
+  class   Class?   @relation(fields: [classId], references: [id])
 
   @@unique([invoiceId, lineNumber])
+  @@index([classId])
 }
 
 /// SPEC §7.1. One payment can settle several invoices, so applications are a
@@ -1050,11 +1116,16 @@ model ExpenseLine {
   /// In the document's currency, like the expense's own amount.
   amount      Decimal @db.Decimal(18, 2)
   accountId   String
+  /// Optional (SPEC §12.1 extension). Carried through to the debit side of
+  /// the posting; the cash or A/P credit that answers it carries none.
+  classId     String?
 
   expense Expense @relation(fields: [expenseId], references: [id], onDelete: Cascade)
+  class   Class?  @relation(fields: [classId], references: [id])
 
   @@unique([expenseId, lineNumber])
   @@index([accountId])
+  @@index([classId])
 }
 
 /// SPEC §8.1. One model for paying consultants and regular vendors alike,
@@ -1187,10 +1258,15 @@ model SalesOrderLine {
   rate            Decimal @db.Decimal(18, 6)
   amount          Decimal @db.Decimal(18, 2)
   incomeAccountId String
+  /// Optional (SPEC §12.1 extension). Posts nothing of its own — a sales
+  /// order is a promise — but rides along to the invoice made from it.
+  classId         String?
 
   salesOrder SalesOrder @relation(fields: [salesOrderId], references: [id], onDelete: Cascade)
+  class      Class?     @relation(fields: [classId], references: [id])
 
   @@unique([salesOrderId, lineNumber])
+  @@index([classId])
 }
 
 /// SPEC §10. One connected Gmail mailbox per company. The refresh token is
@@ -2394,10 +2470,15 @@ model PurchaseOrderLine {
   rate             Decimal @db.Decimal(18, 6)
   amount           Decimal @db.Decimal(18, 2)
   expenseAccountId String
+  /// Optional (SPEC §12.1 extension). Posts nothing of its own — a purchase
+  /// order is a commitment — but rides along to the bill made from it.
+  classId          String?
 
   purchaseOrder PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
+  class         Class?        @relation(fields: [classId], references: [id])
 
   @@unique([purchaseOrderId, lineNumber])
+  @@index([classId])
 }
 
 /// SPEC §8.5. A credit note from a supplier or a consultant.
@@ -2589,9 +2670,9 @@ model WebsiteEnquiry {
   /// The notification to the practice and the acknowledgement to the visitor,
   /// as rows in the email log. Null means it was not sent — `mailProblem`
   /// says why, and the screen offers to try again.
-  notifiedEmailLogId    String?
+  notifiedEmailLogId     String?
   acknowledgedEmailLogId String?
-  mailProblem           String?
+  mailProblem            String?
 
   /// For spotting a flood from one source. Hashed, because an enquiry does not
   /// need to carry somebody's address around to be useful.

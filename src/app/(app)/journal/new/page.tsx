@@ -15,6 +15,7 @@ import { SYSTEM_ACCOUNTS } from "@/lib/ledger/accounts";
 import { withParentNames } from "@/lib/ledger/account-tree";
 import { Alert, Button, Card, Field, Input, PageHeader } from "@/components/ui";
 import Link from "next/link";
+import { activeClasses, classIdsFromForm } from "@/lib/classes/classes";
 
 export const metadata = { title: pageTitle("New journal entry") };
 
@@ -45,6 +46,8 @@ export default async function NewJournalEntryPage({
     select: { parentId: true, id: true, code: true, name: true },
   }).then((rows) => withParentNames(scope.companyId, rows));
 
+  const classes = await activeClasses(scope.companyId);
+
   const source = copy
     ? await prisma.journalEntry.findFirst({
         where: { id: copy, ...scope.where },
@@ -58,6 +61,7 @@ export default async function NewJournalEntryPage({
               debit: true,
               credit: true,
               description: true,
+              classId: true,
               account: {
                 select: { id: true, code: true, name: true, isActive: true, systemKey: true },
               },
@@ -100,6 +104,9 @@ export default async function NewJournalEntryPage({
       description: line.description ?? "",
       debit: line.debit.isZero() ? "" : line.debit.toFixed(2),
       credit: line.credit.isZero() ? "" : line.credit.toFixed(2),
+      // A copy keeps the original's class: the whole point of copying a
+      // monthly accrual is that it is the same entry with a new date.
+      classId: line.classId ?? "",
     };
   });
 
@@ -118,6 +125,8 @@ export default async function NewJournalEntryPage({
     // correction, a reversal — that a copy does not have.
     const copiedFrom = String(formData.get("copiedFrom") || "").trim() || null;
 
+    const classIds = await classIdsFromForm(inner.companyId, formData, lineCount);
+
     const lines = [];
     for (let index = 0; index < lineCount; index++) {
       const accountId = String(formData.get(`line-${index}-accountId`) || "");
@@ -132,6 +141,7 @@ export default async function NewJournalEntryPage({
         debit: debit ?? 0,
         credit: credit ?? 0,
         description: String(formData.get(`line-${index}-description`) || "").trim() || null,
+        classId: classIds[index],
       });
     }
 
@@ -226,6 +236,7 @@ export default async function NewJournalEntryPage({
           <JournalLineEditor
             key={source?.id ?? "blank"}
             accounts={accounts}
+            classes={classes}
             initialLines={initialLines}
           />
           <Button type="submit">Post entry</Button>

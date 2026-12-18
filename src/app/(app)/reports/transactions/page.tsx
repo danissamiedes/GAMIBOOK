@@ -37,6 +37,8 @@ export default async function TransactionDetailPage({
   searchParams: Promise<{
     accounts?: string;
     title?: string;
+    /** One class id, or "none" for the lines carrying none (SPEC §12.1 ext). */
+    class?: string;
     period?: string;
     from?: string;
     to?: string;
@@ -54,11 +56,15 @@ export default async function TransactionDetailPage({
   const period = openEndedRange(query, today(), company.fiscalYearStartMonth);
   const { from, to } = period;
 
+  // Drilled in from the P&L by class, the figure is one class's share of
+  // these accounts, so the lines behind it are that class's lines.
+  const classFilter = query.class?.trim() || null;
   const detail = await transactionDetail({
     companyId: scope.companyId,
     accountIds: requested,
     from,
     to,
+    classId: classFilter === "none" ? "none" : classFilter,
   });
   // Every id was from another company, or none of them exists. Nothing to show
   // and nothing to say about accounts this user may not read.
@@ -89,6 +95,9 @@ export default async function TransactionDetailPage({
             same question of a different period rather than losing it. */}
         <input type="hidden" name="accounts" value={carried} />
         {query.title ? <input type="hidden" name="title" value={heading} /> : null}
+        {/* The class rides along too, or changing the period quietly widens
+            the figure to every class. */}
+        {classFilter ? <input type="hidden" name="class" value={classFilter} /> : null}
       </ReportControls>
 
       {detail.truncated ? (

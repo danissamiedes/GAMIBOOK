@@ -11,6 +11,7 @@ import { withParentNames } from "@/lib/ledger/account-tree";
 import { DocumentLineEditor } from "@/components/document-line-editor";
 import { Alert, Button, Card, EmptyState, Field, Input, PageHeader, Select } from "@/components/ui";
 import { groupAccounts } from "@/lib/ledger/coding-accounts";
+import { activeClasses, classIdsFromForm } from "@/lib/classes/classes";
 
 export const metadata = { title: pageTitle("New purchase order") };
 
@@ -30,7 +31,7 @@ export default async function NewPurchaseOrderPage({
   const params = await searchParams;
 
   const company = await prisma.company.findFirstOrThrow({ where: { id: scope.companyId } });
-  const [vendors, accounts] = await Promise.all([
+  const [vendors, accounts, classes] = await Promise.all([
     prisma.vendor.findMany({
       where: { ...scope.where, kind: "REGULAR", isActive: true },
       orderBy: { name: "asc" },
@@ -45,6 +46,7 @@ export default async function NewPurchaseOrderPage({
       },
       orderBy: { code: "asc" },
     }).then((rows) => withParentNames(scope.companyId, rows)),
+    activeClasses(scope.companyId),
   ]);
 
   if (vendors.length === 0) {
@@ -86,6 +88,7 @@ export default async function NewPurchaseOrderPage({
     const fxRate = parseMoney(String(formData.get("fxRate") || "1")) ?? 1;
 
     const lineCount = Number(formData.get("lineCount") || 0);
+    const classIds = await classIdsFromForm(inner.companyId, formData, lineCount);
     const lines = [];
     for (let index = 0; index < lineCount; index++) {
       const description = String(formData.get(`line-${index}-description`) || "").trim();
@@ -101,6 +104,7 @@ export default async function NewPurchaseOrderPage({
         rate,
         amount: computePurchaseOrderLine({ quantity, rate }),
         expenseAccountId: accountId,
+        classId: classIds[index],
       });
     }
     if (lines.length === 0) redirect("/purchase-orders/new?error=lines");
@@ -194,6 +198,7 @@ export default async function NewPurchaseOrderPage({
 
           <DocumentLineEditor
             accounts={groupAccounts(accounts, "PURCHASE")}
+            classes={classes}
             accountLabel="Code to"
             currency={chosen.defaultCurrency}
             defaultAccountId={vendorDefault ?? firstExpense?.id}

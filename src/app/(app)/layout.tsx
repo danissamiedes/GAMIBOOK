@@ -169,6 +169,10 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
           href: "/reports/profit-loss-monthly",
           label: "P&L by month",
         },
+        scope.hasSection("REPORTS") && {
+          href: "/reports/profit-loss-by-class",
+          label: "P&L by class",
+        },
         scope.hasSection("REPORTS") && { href: "/reports/balance-sheet", label: "Balance Sheet" },
         scope.hasSection("REPORTS") && { href: "/reports/trial-balance", label: "Trial Balance" },
         scope.hasSection("REPORTS") && { href: "/reports/general-ledger", label: "General Ledger" },
@@ -213,6 +217,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
         { href: "/tasks", label: "Tasks" },
         scope.hasSection("REPORTS") && { href: "/journal", label: "Journal" },
         scope.hasSection("SETTINGS") && { href: "/accounts", label: "Accounts" },
+        scope.hasSection("SETTINGS") && { href: "/classes", label: "Classes" },
         scope.hasSection("SETTINGS") && { href: "/settings/branding", label: "Branding" },
         scope.hasSection("SETTINGS") && { href: "/settings/email", label: "Email" },
         scope.hasSection("SETTINGS") && { href: "/settings/company", label: "Company" },

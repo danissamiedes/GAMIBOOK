@@ -16,14 +16,27 @@ test.describe("invoice line editor keyboard", () => {
   const rows = (page: import("@playwright/test").Page) =>
     page.locator("tbody tr");
 
+  /**
+   * The last field in a row, whichever column that is.
+   *
+   * Named by position rather than by name on purpose: the editor grows columns
+   * — an optional Class, now — and the behaviour under test is "Tab from the
+   * last field", not "Tab from the account select". Asserting the second is how
+   * a passing test starts measuring the wrong keystroke.
+   */
+  const lastFieldOf = (page: import("@playwright/test").Page, row: number) =>
+    rows(page)
+      .nth(row)
+      .locator("input:not([type='hidden']), select, textarea")
+      .last();
+
   test("Tab from the last field adds a line and lands in it", async ({
     page,
   }) => {
     await expect(rows(page)).toHaveCount(1);
 
     await page.locator('[name="line-0-description"]').fill("Consulting");
-    // The account select is the last field in the row.
-    await page.locator('[name="line-0-accountId"]').focus();
+    await lastFieldOf(page, 0).focus();
     await page.keyboard.press("Tab");
 
     await expect(rows(page)).toHaveCount(2);
@@ -36,10 +49,10 @@ test.describe("invoice line editor keyboard", () => {
   }) => {
     // Three lines, so a move has somewhere to go in both directions.
     await page.locator('[name="line-0-description"]').fill("First");
-    await page.locator('[name="line-0-accountId"]').focus();
+    await lastFieldOf(page, 0).focus();
     await page.keyboard.press("Tab");
     await page.locator('[name="line-1-description"]').fill("Second");
-    await page.locator('[name="line-1-accountId"]').focus();
+    await lastFieldOf(page, 1).focus();
     await page.keyboard.press("Tab");
     await page.locator('[name="line-2-description"]').fill("Third");
     await expect(rows(page)).toHaveCount(3);

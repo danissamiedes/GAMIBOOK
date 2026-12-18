@@ -1,6 +1,7 @@
 import type { Prisma, SalesOrderStatus } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { PostingError } from "@/lib/errors";
+import { assertClasses } from "@/lib/classes/classes";
 import { money, sum, toCents } from "@/lib/money";
 import { allocateNumber } from "@/lib/ledger/post";
 
@@ -20,6 +21,8 @@ export type SalesOrderLineInput = {
   quantity: Prisma.Decimal.Value;
   rate: Prisma.Decimal.Value;
   incomeAccountId: string;
+  /** Optional class (SPEC §12.1 extension), carried to the invoice. */
+  classId?: string | null;
 };
 
 export function computeSalesOrderLine(line: {
@@ -103,6 +106,9 @@ export async function convertToInvoice(input: {
             rate: line.rate,
             amount: line.amount,
             incomeAccountId: line.incomeAccountId,
+            // The order's coding is the invoice's: a class typed once on the
+            // quote should not have to be typed again on the bill for it.
+            classId: line.classId,
           })),
         },
       },
@@ -182,7 +188,11 @@ export async function updateSalesOrder(input: {
       if (!customer) throw new PostingError("Customer not found in this company");
     }
 
+    // Proved before anything is undone: a bad class should leave the order's
+    // lines exactly where they were.
+    await assertClasses(tx, input.companyId, input.lines.map((line) => line.classId));
     await tx.salesOrderLine.deleteMany({ where: { salesOrderId: order.id } });
+
     await tx.salesOrder.update({
       where: { id: order.id },
       data: {
@@ -201,6 +211,7 @@ export async function updateSalesOrder(input: {
             rate: line.rate,
             amount: computeSalesOrderLine(line),
             incomeAccountId: line.incomeAccountId,
+            classId: line.classId ?? null,
           })),
         },
       },
@@ -282,6 +293,7 @@ export async function deleteSalesOrder(input: {
           rate: money(line.rate).toString(),
           amount: money(line.amount).toFixed(2),
           incomeAccountId: line.incomeAccountId,
+          classId: line.classId,
         })),
       },
     };

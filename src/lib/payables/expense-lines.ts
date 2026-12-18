@@ -23,11 +23,14 @@ export type ExpenseLineInput = {
   accountId: string;
   amount: Prisma.Decimal.Value;
   description?: string | null;
+  /** Optional class (SPEC §12.1 extension). Null means unclassified. */
+  classId?: string | null;
 };
 
 export type ResolvedExpenseLine = {
   lineNumber: number;
   accountId: string;
+  classId: string | null;
   description: string | null;
   /** In the document's currency. */
   amount: Money;
@@ -82,6 +85,7 @@ export function readExpenseLines(input: {
     return {
       lineNumber: index + 1,
       accountId: line.accountId,
+      classId: line.classId ?? null,
       description: line.description?.trim() || null,
       amount,
       // Each line is converted on its own and the credit is their sum, rather

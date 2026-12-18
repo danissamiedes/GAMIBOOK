@@ -109,3 +109,28 @@ export function seriesTree<T extends Placed & Series>(rows: T[]): SeriesNode<T>[
 export function totalLabel(row: { code: string; name: string }): string {
   return `Total ${row.code} ${row.name}`;
 }
+
+export type Columns = { columns: Money[]; total: Money };
+
+export type ColumnsNode<T> = TreeNode<T> & { total: Columns | null };
+
+/**
+ * The P&L by class: a column per class and a period total.
+ *
+ * The same shape as `seriesTree` and for the same reason — the columns are
+ * added element-wise and the total with them, so a roll-up line adds up across
+ * as well as down. Separate from it only because the two reports name their
+ * figures differently: a month is a period, a class is not, and calling a
+ * class column a month in the types would be the kind of small lie that
+ * eventually puts a date range on a branch.
+ */
+export function columnsTree<T extends Placed & Columns>(rows: T[]): ColumnsNode<T>[] {
+  return rollUp<T, Columns>(
+    rows,
+    (row) => ({ columns: row.columns, total: row.total }),
+    (a, b) => ({
+      columns: a.columns.map((amount, index) => amount.plus(b.columns[index])),
+      total: a.total.plus(b.total),
+    }),
+  );
+}

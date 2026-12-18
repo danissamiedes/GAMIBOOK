@@ -7,6 +7,7 @@ import { codingAccounts } from "@/lib/ledger/coding-accounts";
 import { Alert, Button, PageHeader } from "@/components/ui";
 import { ExpenseForm } from "../expense-form";
 import { createDirectExpense, createVendorBill } from "../actions";
+import { activeClasses } from "@/lib/classes/classes";
 
 export const metadata = { title: pageTitle("Record an expense") };
 
@@ -25,7 +26,7 @@ export default async function NewExpensePage({
   const params = await searchParams;
   const bill = params.tab === "bill";
 
-  const [company, vendors, accounts, paymentAccounts] = await Promise.all([
+  const [company, vendors, accounts, paymentAccounts, classes] = await Promise.all([
     prisma.company.findFirstOrThrow({
       where: { id: scope.companyId },
       select: { baseCurrency: true },
@@ -41,6 +42,7 @@ export default async function NewExpensePage({
       orderBy: { code: "asc" },
       select: { parentId: true, id: true, code: true, name: true },
     }).then((rows) => withParentNames(scope.companyId, rows)),
+    activeClasses(scope.companyId),
   ]);
 
   // Started from a forwarded email, if the inbox sent us here. Read inside
@@ -82,6 +84,7 @@ export default async function NewExpensePage({
         partyLabel="Vendor"
         partyRequired={bill}
         accounts={accounts}
+        classes={classes}
         paymentAccounts={paymentAccounts}
         baseCurrency={company.baseCurrency}
         cancelHref={back}

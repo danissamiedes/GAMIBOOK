@@ -2,10 +2,12 @@
 
 import { useMemo, useState } from "react";
 import { AccountOptions } from "@/components/account-options";
+import { ClassSelect } from "@/components/class-select";
 import { Button, Input, Select } from "@/components/ui";
 import { LINE_GRID_HINT, useLineGrid } from "@/components/line-grid";
 import { RowGrip } from "@/components/row-grip";
 import type { AccountGroup } from "@/lib/ledger/coding-accounts";
+import type { ClassOption } from "@/lib/classes/classes";
 type ItemOption = {
   id: string;
   name: string;
@@ -19,6 +21,8 @@ export type Line = {
   quantity: string;
   rate: string;
   accountId: string;
+  /** Optional, and absent on a book with no classes (SPEC §12.1 extension). */
+  classId?: string;
 };
 
 /**
@@ -29,6 +33,7 @@ export type Line = {
  */
 export function DocumentLineEditor({
   accounts,
+  classes = [],
   items = [],
   accountLabel = "Account",
   currency,
@@ -37,6 +42,11 @@ export function DocumentLineEditor({
 }: {
   /** The accounts on offer, grouped by where they sit in the chart. */
   accounts: AccountGroup[];
+  /**
+   * This book's classes. Empty — every book until someone opens one — and the
+   * column is not rendered: no header, no field, nothing to tab past.
+   */
+  classes?: ClassOption[];
   items?: ItemOption[];
   accountLabel?: string;
   currency: string;
@@ -44,12 +54,14 @@ export function DocumentLineEditor({
   /** Existing lines, when editing. Omitted on a new document. */
   initialLines?: Line[];
 }) {
+  const classed = classes.length > 0;
   const blank = (): Line => ({
     itemId: "",
     description: "",
     quantity: "1",
     rate: "",
     accountId: defaultAccountId ?? "",
+    classId: "",
   });
 
   // Seeded once. The editor owns its rows from here, and re-seeding on every
@@ -103,7 +115,7 @@ export function DocumentLineEditor({
   return (
     <div className="space-y-3">
       <div className="overflow-x-auto" {...gridProps}>
-        <table className="w-full min-w-[720px] text-sm">
+        <table className={`w-full text-sm ${classed ? "min-w-[900px]" : "min-w-[720px]"}`}>
           <thead>
             <tr className="text-left text-xs uppercase tracking-wide text-slate-500">
               {items.length > 0 ? <th className="pb-2">Item</th> : null}
@@ -112,6 +124,7 @@ export function DocumentLineEditor({
               <th className="pb-2 w-32 text-right">Rate</th>
               <th className="pb-2 pr-2 w-36 text-right">Amount</th>
               <th className="pb-2">{accountLabel}</th>
+              {classed ? <th className="pb-2">Class</th> : null}
               <th />
             </tr>
           </thead>
@@ -188,6 +201,17 @@ export function DocumentLineEditor({
                     <AccountOptions groups={accounts} />
                   </Select>
                 </td>
+                {classed ? (
+                  <td className="py-1 pr-2">
+                    <ClassSelect
+                      name={`line-${index}-classId`}
+                      ariaLabel={`Class for line ${index + 1}`}
+                      value={line.classId ?? ""}
+                      classes={classes}
+                      onChange={(value) => update(index, { classId: value })}
+                    />
+                  </td>
+                ) : null}
                 <td className="py-1 text-right whitespace-nowrap">
                   <RowGrip
                     index={index}
@@ -219,7 +243,7 @@ export function DocumentLineEditor({
               <td className="pt-2 text-right font-semibold tabular-nums">
                 {currency} {fmt(total)}
               </td>
-              <td colSpan={2} />
+              <td colSpan={classed ? 3 : 2} />
             </tr>
           </tfoot>
         </table>

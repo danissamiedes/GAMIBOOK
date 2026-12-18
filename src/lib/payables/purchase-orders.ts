@@ -1,6 +1,7 @@
 import type { Prisma, PurchaseOrderStatus, Role } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { PostingError } from "@/lib/errors";
+import { assertClasses } from "@/lib/classes/classes";
 import { money, sum, toCents } from "@/lib/money";
 import { allocateNumber } from "@/lib/ledger/post";
 import { recordExpense } from "./expenses";
@@ -26,6 +27,8 @@ export type PurchaseOrderLineInput = {
   quantity: Prisma.Decimal.Value;
   rate: Prisma.Decimal.Value;
   expenseAccountId: string;
+  /** Optional class (SPEC §12.1 extension), carried to the bill. */
+  classId?: string | null;
 };
 
 export function computePurchaseOrderLine(line: {
@@ -144,6 +147,10 @@ export async function receivePurchaseOrder(input: {
               accountId: line.expenseAccountId,
               amount: line.amount,
               description: line.description,
+              // The order's coding carries to the bill, class included. A
+              // caller that recodes the lot to one account recodes the class
+              // away with it, which is the same choice it was already making.
+              classId: line.classId,
             })),
         }),
     description: order.memo?.trim() || `Purchase order ${order.orderNumber ?? ""}`.trim(),
@@ -223,7 +230,11 @@ export async function updatePurchaseOrder(input: {
       if (!vendor) throw new PostingError("Vendor not found in this company");
     }
 
+    // Proved before anything is undone: a bad class should leave the order's
+    // lines exactly where they were.
+    await assertClasses(tx, input.companyId, input.lines.map((line) => line.classId));
     await tx.purchaseOrderLine.deleteMany({ where: { purchaseOrderId: order.id } });
+
     await tx.purchaseOrder.update({
       where: { id: order.id },
       data: {
@@ -243,6 +254,7 @@ export async function updatePurchaseOrder(input: {
             rate: line.rate,
             amount: computePurchaseOrderLine(line),
             expenseAccountId: line.expenseAccountId,
+            classId: line.classId ?? null,
           })),
         },
       },

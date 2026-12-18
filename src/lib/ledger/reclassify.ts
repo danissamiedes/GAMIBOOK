@@ -504,6 +504,10 @@ export async function postReclassificationChunk(input: {
     const carried = {
       description: `Reclassified: ${line.description ?? line.entry.memo ?? ""}`.trim(),
       customerId: line.customerId,
+      // A reclassification changes the account, never the class: both sides
+      // carry the original's, so the class columns move with the account and
+      // their total does not shift by a cent.
+      classId: line.classId,
       vendorId: line.vendorId,
       currency: line.currency,
       fxRate: line.fxRate,

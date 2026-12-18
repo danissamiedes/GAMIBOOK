@@ -8,6 +8,7 @@ import { codingAccounts } from "@/lib/ledger/coding-accounts";
 import { Alert, Button, PageHeader } from "@/components/ui";
 import { ExpenseForm } from "../../expense-form";
 import { saveConsultantBill, saveVendorExpense } from "../../actions";
+import { classesForDocument } from "@/lib/classes/classes";
 
 export const metadata = { title: pageTitle("Edit expense") };
 
@@ -67,7 +68,7 @@ export default async function EditExpensePage({
     );
   }
 
-  const [company, parties, accounts, paymentAccounts] = await Promise.all([
+  const [company, parties, accounts, paymentAccounts, classes] = await Promise.all([
     prisma.company.findFirstOrThrow({
       where: { id: scope.companyId },
       select: { baseCurrency: true },
@@ -89,6 +90,11 @@ export default async function EditExpensePage({
       orderBy: { code: "asc" },
       select: { parentId: true, id: true, code: true, name: true },
     }).then((rows) => withParentNames(scope.companyId, rows)),
+    // A class this expense already carries stays on offer even once retired.
+    classesForDocument(
+      scope.companyId,
+      expense.lines.map((line) => line.classId),
+    ),
   ]);
 
   return (
@@ -122,6 +128,7 @@ export default async function EditExpensePage({
             description: line.description ?? "",
             accountId: line.accountId,
             amount: line.amount.toFixed(2),
+            classId: line.classId ?? "",
           })),
           paymentAccountId: expense.paymentAccountId,
           receiptUrl: expense.receiptUrl,
@@ -130,6 +137,7 @@ export default async function EditExpensePage({
         partyLabel={consultant ? "Consultant" : "Vendor"}
         partyRequired={bill}
         accounts={accounts}
+        classes={classes}
         paymentAccounts={paymentAccounts}
         baseCurrency={company.baseCurrency}
         cancelHref={document}

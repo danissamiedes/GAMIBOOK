@@ -12,6 +12,7 @@ import { failTo } from "@/lib/fail";
 import { withParentNames } from "@/lib/ledger/account-tree";
 import { codingAccounts } from "@/lib/ledger/coding-accounts";
 import { accountLinesFromForm } from "@/lib/ledger/line-form";
+import { classesForDocument } from "@/lib/classes/classes";
 import { CodingLineEditor } from "@/components/coding-line-editor";
 import {
   Alert,
@@ -88,6 +89,13 @@ export default async function EditSalesReceiptPage({
 
   if (!receipt) notFound();
 
+  // A class the receipt already carries stays on offer even once retired, so
+  // a correction cannot quietly move a line to Unclassified.
+  const classes = await classesForDocument(
+    scope.companyId,
+    receipt.lines.map((line) => line.classId),
+  );
+
   if (receipt.status === "VOID") {
     return (
       <>
@@ -133,6 +141,7 @@ export default async function EditSalesReceiptPage({
           description: line.description ?? "",
           amount: line.amount,
           incomeAccountId: line.accountId,
+          classId: line.classId,
         })),
         depositAccountId: String(formData.get("depositAccountId") || ""),
         method: String(formData.get("method") || "CASH") as "CASH",
@@ -190,11 +199,13 @@ export default async function EditSalesReceiptPage({
             </p>
             <CodingLineEditor
               accounts={accounts}
+              classes={classes}
               currency={company.baseCurrency}
               initialLines={receipt.lines.map((line) => ({
                 description: line.description,
                 accountId: line.incomeAccountId,
                 amount: money(line.amount).toFixed(2),
+                classId: line.classId ?? "",
               }))}
               descriptionRequired
               descriptionPlaceholder="What was sold"

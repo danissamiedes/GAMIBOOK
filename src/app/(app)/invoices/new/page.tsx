@@ -11,6 +11,7 @@ import { PostingError } from "@/lib/errors";
 import { DocumentLineEditor } from "@/components/document-line-editor";
 import { Alert, Button, Card, EmptyState, Field, Input, PageHeader, Select } from "@/components/ui";
 import { codingAccounts, firstCodingAccount } from "@/lib/ledger/coding-accounts";
+import { activeClasses, classIdsFromForm } from "@/lib/classes/classes";
 
 export const metadata = { title: pageTitle("New invoice") };
 
@@ -23,10 +24,11 @@ export default async function NewInvoicePage({
   const params = await searchParams;
 
   const company = await prisma.company.findFirstOrThrow({ where: { id: scope.companyId } });
-  const [customers, incomeAccounts, items] = await Promise.all([
+  const [customers, incomeAccounts, items, classes] = await Promise.all([
     prisma.customer.findMany({ where: { ...scope.where, isActive: true }, orderBy: { name: "asc" } }),
     codingAccounts(scope.companyId, "SALE"),
     prisma.item.findMany({ where: { ...scope.where, isActive: true }, orderBy: { name: "asc" } }),
+    activeClasses(scope.companyId),
   ]);
 
   if (customers.length === 0 || incomeAccounts.length === 0) {
@@ -60,6 +62,7 @@ export default async function NewInvoicePage({
     const fxRate = parseMoney(String(formData.get("fxRate") || "1")) ?? undefined;
 
     const lineCount = Number(formData.get("lineCount") || 0);
+    const classIds = await classIdsFromForm(inner.companyId, formData, lineCount);
     const lines = [];
     for (let index = 0; index < lineCount; index++) {
       const description = String(formData.get(`line-${index}-description`) || "").trim();
@@ -75,6 +78,7 @@ export default async function NewInvoicePage({
         rate,
         amount: computeLine({ quantity, rate }),
         incomeAccountId: accountId,
+        classId: classIds[index],
       });
     }
     if (lines.length === 0) redirect("/invoices/new?error=lines");
@@ -177,6 +181,7 @@ export default async function NewInvoicePage({
 
           <DocumentLineEditor
             accounts={incomeAccounts}
+            classes={classes}
             items={items.map((item) => ({
               id: item.id,
               name: item.name,

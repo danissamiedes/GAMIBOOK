@@ -14,6 +14,7 @@ import {
   whyNotErasable,
 } from "@/lib/ledger/erase";
 import { isBaseCurrency } from "@/lib/ledger/fx";
+import { assertClasses } from "@/lib/classes/classes";
 import { readExpenseLines, type ExpenseLineInput } from "./expense-lines";
 
 /**
@@ -133,6 +134,7 @@ export async function recordExpense(input: {
     });
     const { amount, baseAmount } = split;
     await assertCodingAccounts(tx, input.companyId, split.lines.map((line) => line.accountId));
+    await assertClasses(tx, input.companyId, split.lines.map((line) => line.classId));
 
     let paymentAccount = null;
     if (input.kind === "DIRECT") {
@@ -162,6 +164,7 @@ export async function recordExpense(input: {
             description: line.description,
             amount: line.amount,
             accountId: line.accountId,
+            classId: line.classId,
           })),
         },
         description: input.description,
@@ -201,6 +204,7 @@ export async function recordExpense(input: {
             debit: line.baseAmount,
             description: line.description ?? input.description,
             vendorId: vendor?.id ?? null,
+            classId: line.classId,
             ...(foreign
               ? { currency: input.currency.toUpperCase(), fxRate, foreignAmount: line.amount }
               : {}),
@@ -361,6 +365,7 @@ export async function updateExpense(input: {
     });
     const { amount, baseAmount } = split;
     await assertCodingAccounts(tx, input.companyId, split.lines.map((line) => line.accountId));
+    await assertClasses(tx, input.companyId, split.lines.map((line) => line.classId));
 
     let paymentAccount = null;
     if (kind === "DIRECT") {
@@ -399,6 +404,7 @@ export async function updateExpense(input: {
             description: line.description,
             amount: line.amount,
             accountId: line.accountId,
+            classId: line.classId,
           })),
         },
         description: input.description,
@@ -432,6 +438,7 @@ export async function updateExpense(input: {
             debit: line.baseAmount,
             description: line.description ?? input.description,
             vendorId: vendor?.id ?? null,
+            classId: line.classId,
             ...(foreign ? { currency, fxRate, foreignAmount: line.amount } : {}),
           })),
           {
@@ -573,6 +580,7 @@ export async function deleteExpense(input: {
         lines: expense.lines.map((line) => ({
           lineNumber: line.lineNumber,
           accountId: line.accountId,
+          classId: line.classId,
           description: line.description,
           amount: money(line.amount).toFixed(2),
         })),

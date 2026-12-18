@@ -48,3 +48,26 @@ export function drill(
     title,
   )}&${dates(range)}`;
 }
+
+/**
+ * The lines behind one column of the P&L by class (SPEC §12.1 extension).
+ *
+ * Always the transaction-detail screen, even for a single account: the account
+ * screen runs a balance down the page, and a balance run over one class of one
+ * account is not a balance of anything.
+ *
+ * `classId` of null is the Unclassified column, which is a filter in its own
+ * right — "the lines with no class" — and not the absence of one.
+ */
+export function classDrill(
+  accountIds: string[],
+  range: DrillRange,
+  title: string,
+  classId: string | null,
+): string | null {
+  const ids = [...new Set(accountIds)];
+  if (ids.length === 0) return null;
+  return `/reports/transactions?accounts=${ids.join(",")}&class=${
+    classId ?? "none"
+  }&title=${encodeURIComponent(title)}&${dates(range)}`;
+}

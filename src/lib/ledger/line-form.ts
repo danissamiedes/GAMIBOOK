@@ -12,6 +12,12 @@ export type AccountLineInput = {
   accountId: string;
   amount: string | number;
   description?: string | null;
+  /**
+   * The class the row was coded to, or null. A book with no classes never
+   * renders the field, so this is null on every row of every such form; the
+   * posting checks the id belongs to the company before it is written.
+   */
+  classId?: string | null;
 };
 
 export function accountLinesFromForm(formData: FormData): AccountLineInput[] {
@@ -33,6 +39,7 @@ export function accountLinesFromForm(formData: FormData): AccountLineInput[] {
       accountId: account,
       amount: parsed ? parsed.toFixed(2) : 0,
       description: String(formData.get(`line-${index}-description`) ?? "").trim() || null,
+      classId: String(formData.get(`line-${index}-classId`) ?? "").trim() || null,
     });
   }
   return lines;

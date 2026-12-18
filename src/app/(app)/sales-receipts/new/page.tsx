@@ -12,6 +12,7 @@ import { failTo } from "@/lib/fail";
 import { withParentNames } from "@/lib/ledger/account-tree";
 import { codingAccounts, firstCodingAccount } from "@/lib/ledger/coding-accounts";
 import { accountLinesFromForm } from "@/lib/ledger/line-form";
+import { activeClasses } from "@/lib/classes/classes";
 import { CodingLineEditor } from "@/components/coding-line-editor";
 import {
   Alert,
@@ -47,7 +48,7 @@ export default async function NewSalesReceiptPage({
     where: { id: scope.companyId },
     select: { baseCurrency: true },
   });
-  const [customers, accounts, depositAccounts] = await Promise.all([
+  const [customers, accounts, depositAccounts, classes] = await Promise.all([
     prisma.customer.findMany({
       where: { ...scope.where, isActive: true },
       orderBy: { name: "asc" },
@@ -66,6 +67,7 @@ export default async function NewSalesReceiptPage({
         orderBy: { code: "asc" },
       })
       .then((rows) => withParentNames(scope.companyId, rows)),
+    activeClasses(scope.companyId),
   ]);
 
   if (customers.length === 0 || accounts.length === 0 || depositAccounts.length === 0) {
@@ -110,6 +112,7 @@ export default async function NewSalesReceiptPage({
           description: line.description ?? "",
           amount: line.amount,
           incomeAccountId: line.accountId,
+          classId: line.classId,
         })),
         depositAccountId: String(formData.get("depositAccountId") || ""),
         method: String(formData.get("method") || "CASH") as "CASH",
@@ -174,6 +177,7 @@ export default async function NewSalesReceiptPage({
             </p>
             <CodingLineEditor
               accounts={accounts}
+              classes={classes}
               currency={company.baseCurrency}
               defaultAccountId={firstCodingAccount(accounts)}
               descriptionRequired

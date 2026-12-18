@@ -25,6 +25,17 @@ export type PostLineInput = {
   description?: string | null;
   customerId?: string | null;
   vendorId?: string | null;
+  /**
+   * The class dimension: which part of the business the line belongs to.
+   *
+   * Always optional, and null on most lines. A document passes it on the lines
+   * that say what the money was — the income line of an invoice, the expense
+   * debit of a bill — and leaves it off the cash, A/R and A/P side that
+   * balances them: a receivable belongs to a customer, not to a branch, and
+   * putting a class on both sides would make the class columns of a P&L sum to
+   * nothing at all.
+   */
+  classId?: string | null;
   currency?: string | null;
   fxRate?: Prisma.Decimal.Value | null;
   foreignAmount?: Prisma.Decimal.Value | null;
@@ -129,6 +140,20 @@ export async function postJournalEntry(
     });
     const accountsById = new Map(accounts.map((account) => [account.id, account]));
 
+    // Classes, the same way: one query for the ids actually used, so a class
+    // from another company's book is simply not found. An inactive class is
+    // still accepted here — it is off the pickers, but a correction to an old
+    // document must be able to repost the class it already carried.
+    const classIds = [...new Set(input.lines.map((line) => line.classId).filter(Boolean))];
+    const classes =
+      classIds.length === 0
+        ? []
+        : await tx.class.findMany({
+            where: { id: { in: classIds as string[] }, companyId: input.companyId },
+            select: { id: true },
+          });
+    const classesById = new Set(classes.map((item) => item.id));
+
     const normalised = input.lines.map((line, index) => {
       const account = accountsById.get(line.accountId);
       if (!account) {
@@ -168,6 +193,10 @@ export async function postJournalEntry(
         throw new PostingError(`Line ${index + 1}: an A/P line must carry a vendor`);
       }
 
+      if (line.classId && !classesById.has(line.classId)) {
+        throw new PostingError(`Line ${index + 1}: class does not exist in this company`);
+      }
+
       return {
         lineNumber: index + 1,
         accountId: line.accountId,
@@ -176,6 +205,7 @@ export async function postJournalEntry(
         description: line.description ?? null,
         customerId: line.customerId ?? null,
         vendorId: line.vendorId ?? null,
+        classId: line.classId ?? null,
         currency: line.currency ?? null,
         fxRate: line.fxRate ?? null,
         foreignAmount: line.foreignAmount ?? null,
@@ -256,6 +286,9 @@ export async function reverseJournalEntry(
           description: line.description,
           customerId: line.customerId,
           vendorId: line.vendorId,
+          // Without this a reversal lands in Unclassified and the class it
+          // was meant to cancel keeps the original figure for good.
+          classId: line.classId,
           currency: line.currency,
           fxRate: line.fxRate,
           foreignAmount: line.foreignAmount,

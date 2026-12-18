@@ -10,6 +10,7 @@ import { PostingError } from "@/lib/errors";
 import { DocumentLineEditor } from "@/components/document-line-editor";
 import { Alert, Button, Card, EmptyState, Field, Input, PageHeader, Select } from "@/components/ui";
 import { codingAccounts, firstCodingAccount } from "@/lib/ledger/coding-accounts";
+import { activeClasses, classIdsFromForm } from "@/lib/classes/classes";
 
 export const metadata = { title: pageTitle("New sales order") };
 
@@ -22,10 +23,11 @@ export default async function NewSalesOrderPage({
   const params = await searchParams;
 
   const company = await prisma.company.findFirstOrThrow({ where: { id: scope.companyId } });
-  const [customers, incomeAccounts, items] = await Promise.all([
+  const [customers, incomeAccounts, items, classes] = await Promise.all([
     prisma.customer.findMany({ where: { ...scope.where, isActive: true }, orderBy: { name: "asc" } }),
     codingAccounts(scope.companyId, "SALE"),
     prisma.item.findMany({ where: { ...scope.where, isActive: true }, orderBy: { name: "asc" } }),
+    activeClasses(scope.companyId),
   ]);
 
   if (customers.length === 0 || incomeAccounts.length === 0) {
@@ -50,6 +52,7 @@ export default async function NewSalesOrderPage({
 
     const orderDate = parseAccountingDate(String(formData.get("orderDate") || "")) ?? today();
     const lineCount = Number(formData.get("lineCount") || 0);
+    const classIds = await classIdsFromForm(inner.companyId, formData, lineCount);
     const lines = [];
     for (let index = 0; index < lineCount; index++) {
       const description = String(formData.get(`line-${index}-description`) || "").trim();
@@ -64,6 +67,7 @@ export default async function NewSalesOrderPage({
         rate,
         amount: computeSalesOrderLine({ quantity, rate }),
         incomeAccountId: accountId,
+        classId: classIds[index],
       });
     }
     if (lines.length === 0) redirect("/sales-orders/new?error=lines");
@@ -151,6 +155,7 @@ export default async function NewSalesOrderPage({
 
           <DocumentLineEditor
             accounts={incomeAccounts}
+            classes={classes}
             items={items.map((item) => ({
               id: item.id,
               name: item.name,

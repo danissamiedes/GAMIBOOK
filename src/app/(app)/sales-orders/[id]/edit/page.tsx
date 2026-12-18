@@ -12,6 +12,7 @@ import { failTo } from "@/lib/fail";
 import { DocumentLineEditor } from "@/components/document-line-editor";
 import { Alert, Button, Card, Field, Input, PageHeader, Select } from "@/components/ui";
 import { codingAccounts, firstCodingAccount } from "@/lib/ledger/coding-accounts";
+import { classesForDocument, classIdsFromForm } from "@/lib/classes/classes";
 
 export const metadata = { title: pageTitle("Edit sales order") };
 
@@ -44,6 +45,12 @@ export default async function EditSalesOrderPage({
 
   if (!order) notFound();
 
+  // A class the order already carries stays on offer even once retired.
+  const classes = await classesForDocument(
+    scope.companyId,
+    order.lines.map((line) => line.classId),
+  );
+
   if (order.status === "INVOICED" || order.status === "CANCELLED") {
     return (
       <>
@@ -68,6 +75,7 @@ export default async function EditSalesOrderPage({
     const back = `/sales-orders/${id}/edit`;
 
     const lineCount = Number(formData.get("lineCount") || 0);
+    const classIds = await classIdsFromForm(inner.companyId, formData, lineCount);
     const lines = [];
     for (let index = 0; index < lineCount; index++) {
       const description = String(formData.get(`line-${index}-description`) || "").trim();
@@ -75,7 +83,13 @@ export default async function EditSalesOrderPage({
       const quantity = parseMoney(String(formData.get(`line-${index}-quantity`) || ""));
       const rate = parseMoney(String(formData.get(`line-${index}-rate`) || ""));
       if (!description || !accountId || !quantity || !rate) continue;
-      lines.push({ description, quantity, rate, incomeAccountId: accountId });
+      lines.push({
+        description,
+        quantity,
+        rate,
+        incomeAccountId: accountId,
+        classId: classIds[index],
+      });
     }
     if (lines.length === 0) failTo(back, "Add at least one line with a description, quantity and rate.");
 
@@ -168,6 +182,7 @@ export default async function EditSalesOrderPage({
 
           <DocumentLineEditor
             accounts={incomeAccounts}
+            classes={classes}
             items={items.map((item) => ({
               id: item.id,
               name: item.name,
@@ -183,6 +198,7 @@ export default async function EditSalesOrderPage({
               quantity: line.quantity.toString(),
               rate: line.rate.toString(),
               accountId: line.incomeAccountId,
+              classId: line.classId ?? "",
             }))}
           />
 

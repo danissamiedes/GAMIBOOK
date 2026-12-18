@@ -4231,3 +4231,69 @@ touch before offering the date.
 **A draft keeps its two answers in the same row.** Issue and Discard are what
 a draft is for, so they lead it; Edit follows. Delete stays a link at the end
 where it is allowed at all, because it is the only door it has.
+
+## Classes: a second dimension, optional everywhere
+
+A class says *which part of the business* a line belongs to — a branch, a
+property, a project — and the Profit & Loss by class puts one column against
+each of them.
+
+**The chart of accounts was the wrong place to answer it.** The alternative
+was "Rent — Cebu" and "Rent — Manila" as separate accounts, which stops being
+a chart of accounts the moment a third branch opens and makes every report
+built on it wrong. An account says what the money was; a class says whose
+part of the business it was. Two questions, two fields.
+
+**Optional means a book that has none sees none.** Not a field defaulting to
+blank — no field. Every form asks for `activeClasses(companyId)` and renders
+the column only when the list comes back non-empty, so a book that has never
+opened a class is exactly the book it was before the column existed: no
+header, no picker, nothing to tab past. `noClasses` on the report is the same
+fact, which is why the report page offers to create one rather than showing an
+empty table.
+
+**The total ties to the ordinary P&L, to the cent, always.** Everything coded
+to no class is counted under an Unclassified column rather than dropped. That
+column is the point of the report as much as the class columns are — it is how
+you find what has not been coded yet — and a class report that quietly omitted
+it would tie to nothing. The Total column is the sum of the class columns and
+Unclassified, and every line in the period lands in exactly one of them.
+
+**One side of the entry, never both.** The document's own lines carry the
+class — an invoice's income line, a bill's expense debit. The cash, A/R and
+A/P side that balances them carries none: a receivable belongs to a customer,
+not to a branch, and a class on both sides would make the class columns of a
+P&L net to nothing. Sales tax is the same case: it is a liability owed to the
+bureau, so it stays unclassified however the lines that generated it were
+coded.
+
+**A reversal carries the class it is undoing.** Without that, correcting a
+misclassified bill leaves the original figure in the wrong class for good and
+puts its undoing in Unclassified — two wrong columns from one fix. The same
+reasoning puts it on a reclassification: moving an amount between accounts
+does not change which branch spent it, so both sides carry the original's.
+
+**Flat, with no sub-classes.** A hierarchy buys a roll-up that a flat list
+plus a report already gives, and costs a parent field, a cycle check, a depth
+limit and a second way for totals to disagree with themselves.
+
+**Retired, never deleted.** A class that has been coded to is part of what the
+books say. Retiring takes it off every picker and leaves the history and the
+report column exactly as they were; deleting would silently move every line to
+Unclassified. A document already coded to a retired class still offers it while
+that document is open, so a correction cannot quietly drop it.
+
+**The columns are what the period earns.** A class nobody coded to in the
+dates on screen gets no column — a retired branch should not widen every
+month's report with zeros — and it reappears the moment the dates include
+something it was coded to.
+
+**Every figure drills.** A class column's amount opens that class's share of
+those accounts over the report's dates, through `classDrill` and a `class=`
+filter on transaction detail; `class=none` is the Unclassified column, which is
+a filter in its own right rather than the absence of one. A figure you cannot
+open is a figure people stop trusting.
+
+**Not on the recurring templates, yet.** A recurring invoice or bill template
+has no class, so the documents it produces land in Unclassified. The six
+documents asked for carry it; that gap is named here rather than guessed at.

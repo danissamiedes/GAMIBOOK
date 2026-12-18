@@ -12,6 +12,7 @@ import { failTo } from "@/lib/fail";
 import { DocumentLineEditor } from "@/components/document-line-editor";
 import { Alert, Button, Card, Field, Input, PageHeader, Select } from "@/components/ui";
 import { codingAccounts, firstCodingAccount } from "@/lib/ledger/coding-accounts";
+import { classesForDocument, classIdsFromForm } from "@/lib/classes/classes";
 
 export const metadata = { title: pageTitle("Edit invoice") };
 
@@ -47,6 +48,13 @@ export default async function EditInvoicePage({
 
   if (!invoice) notFound();
 
+  // Any class the invoice already carries stays on offer even if it has since
+  // been retired, so an edit cannot silently move a line to Unclassified.
+  const classes = await classesForDocument(
+    scope.companyId,
+    invoice.lines.map((line) => line.classId),
+  );
+
   const paid = invoice.applications.filter((a) => !a.payment.reversedAt).length > 0;
   const posted = invoice.status !== "DRAFT";
 
@@ -80,6 +88,7 @@ export default async function EditInvoicePage({
     const fxRate = parseMoney(String(formData.get("fxRate") || "1")) ?? undefined;
 
     const lineCount = Number(formData.get("lineCount") || 0);
+    const classIds = await classIdsFromForm(inner.companyId, formData, lineCount);
     const lines = [];
     for (let index = 0; index < lineCount; index++) {
       const description = String(formData.get(`line-${index}-description`) || "").trim();
@@ -87,7 +96,13 @@ export default async function EditInvoicePage({
       const quantity = parseMoney(String(formData.get(`line-${index}-quantity`) || ""));
       const rate = parseMoney(String(formData.get(`line-${index}-rate`) || ""));
       if (!description || !accountId || !quantity || !rate) continue;
-      lines.push({ description, quantity, rate, incomeAccountId: accountId });
+      lines.push({
+        description,
+        quantity,
+        rate,
+        incomeAccountId: accountId,
+        classId: classIds[index],
+      });
     }
     if (lines.length === 0) failTo(back, "Add at least one line with a description, quantity and rate.");
 
@@ -193,6 +208,7 @@ export default async function EditInvoicePage({
 
           <DocumentLineEditor
             accounts={incomeAccounts}
+            classes={classes}
             items={items.map((item) => ({
               id: item.id,
               name: item.name,
@@ -208,6 +224,7 @@ export default async function EditInvoicePage({
               quantity: line.quantity.toString(),
               rate: line.rate.toString(),
               accountId: line.incomeAccountId,
+              classId: line.classId ?? "",
             }))}
           />
 

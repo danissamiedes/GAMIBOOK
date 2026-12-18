@@ -76,7 +76,32 @@ export function readerConfigured(): boolean {
 /** How the image is handed to the reader. */
 export type ReceiptImage = { bytes: Buffer; mimeType: string };
 
-const SUPPORTED = new Set(["image/jpeg", "image/png", "image/gif", "image/webp"]);
+type ImageMediaType = "image/jpeg" | "image/png" | "image/gif" | "image/webp";
+
+const IMAGES = new Set<string>([
+  "image/jpeg",
+  "image/png",
+  "image/gif",
+  "image/webp",
+]);
+
+/**
+ * PDFs count as receipts too.
+ *
+ * Half of what a supplier hands over is a PDF rather than a photograph — an
+ * emailed official receipt, a scanned batch, a statement printed to file — and
+ * a queue that takes only photographs sends those back to being typed in by
+ * hand. The model reads a PDF natively, so this is a different content block
+ * and nothing else.
+ */
+const PDF = "application/pdf";
+
+export const READABLE_TYPES = [...IMAGES, PDF];
+
+/** Whether the reader can make sense of this file at all. */
+export function readableType(mimeType: string): boolean {
+  return IMAGES.has(mimeType) || mimeType === PDF;
+}
 
 /**
  * Read one receipt. Throws `ConfigurationError` when the deployment has no API
@@ -90,9 +115,9 @@ export async function readReceipt(image: ReceiptImage): Promise<ReceiptReading> 
         "settings. Without it the photos still upload and can be typed in by hand.",
     );
   }
-  if (!SUPPORTED.has(image.mimeType)) {
+  if (!readableType(image.mimeType)) {
     throw new ConfigurationError(
-      `A ${image.mimeType} cannot be read. Upload a JPEG, PNG, GIF or WebP.`,
+      `A ${image.mimeType} cannot be read. Upload a JPEG, PNG, GIF, WebP or PDF.`,
     );
   }
 
@@ -113,14 +138,23 @@ export async function readReceipt(image: ReceiptImage): Promise<ReceiptReading> 
       {
         role: "user",
         content: [
-          {
-            type: "image",
-            source: {
-              type: "base64",
-              media_type: image.mimeType as "image/jpeg" | "image/png" | "image/gif" | "image/webp",
-              data: image.bytes.toString("base64"),
-            },
-          },
+          image.mimeType === PDF
+            ? {
+                type: "document" as const,
+                source: {
+                  type: "base64" as const,
+                  media_type: PDF,
+                  data: image.bytes.toString("base64"),
+                },
+              }
+            : {
+                type: "image" as const,
+                source: {
+                  type: "base64" as const,
+                  media_type: image.mimeType as ImageMediaType,
+                  data: image.bytes.toString("base64"),
+                },
+              },
           { type: "text", text: "Read this receipt." },
         ],
       },
@@ -129,7 +163,7 @@ export async function readReceipt(image: ReceiptImage): Promise<ReceiptReading> 
 
   const reading = response.parsed_output;
   if (!reading) {
-    throw new Error("The reader returned nothing usable for this image");
+    throw new Error("The reader returned nothing usable for this file");
   }
   return reading;
 }

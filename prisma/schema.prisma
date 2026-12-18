@@ -1910,6 +1910,17 @@ model ReceiptUpload {
   readError       String?
   readAt          DateTime?
 
+  /// Where the file sits in the company's Google Drive folder, once GAMIBOOK
+  /// has filed it there. A link, not the copy of record: the bytes this app
+  /// reads and attaches to the expense are the ones in its own storage, and a
+  /// file somebody deletes in Drive leaves the receipt intact.
+  driveFileId   String?
+  driveViewUrl  String?
+  driveFiledAt  DateTime?
+  /// Why filing failed, when it did. Kept so a book whose Google connection
+  /// has lapsed says so on the row instead of quietly having no link.
+  driveError    String?
+
   /// Set once approved — the expense this became.
   expenseId       String?   @unique
   /// Set when someone decides it is not an expense at all.

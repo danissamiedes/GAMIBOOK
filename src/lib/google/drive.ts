@@ -46,7 +46,12 @@ async function driveFetch(token: string, url: string, init: RequestInit) {
 }
 
 /**
- * The folder this company's forwarded bills go in, made on first use.
+ * The folder this company's paperwork goes in, made on first use.
+ *
+ * One folder per company, holding both the attachments off forwarded bills and
+ * the receipts uploaded on the queue — they are the same thing filed from two
+ * doors, and splitting them would mean looking in two places for the same
+ * receipt.
  *
  * Remembered on the company so they stay together rather than scattering a
  * new folder per message. If the remembered one has been deleted, a fresh
@@ -76,7 +81,11 @@ export async function inboxFolderId(companyId: string, companyName: string): Pro
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
-      name: `GAMIBOOK — ${companyName} bills by email`,
+      // Folders made before receipts were filed here are named "… bills by
+      // email" and keep that name: they are found by the id on the company,
+      // and renaming somebody's Drive folder from under them to tidy up a
+      // label is not this app's business.
+      name: `GAMIBOOK — ${companyName} receipts and bills`,
       mimeType: FOLDER_MIME,
     }),
   });

@@ -8,7 +8,8 @@ import { storage, storageKeys, withStorage } from "@/lib/storage";
 import { writeAudit } from "@/lib/audit";
 import { recordExpense } from "@/lib/payables/expenses";
 import { safeExternalUrl } from "@/lib/links";
-import { readReceipt } from "./extract";
+import { readReceipt, readableType, READABLE_TYPES } from "./extract";
+import { DriveError, driveConfigured, inboxFolderId, uploadToDrive } from "@/lib/google/drive";
 
 /**
  * The receipt inbox (SPEC §8.2 extension).
@@ -30,11 +31,13 @@ export async function uploadReceipt(input: {
   if (input.bytes.byteLength === 0) throw new PostingError("That file is empty");
   if (input.bytes.byteLength > MAX_RECEIPT_BYTES) {
     throw new PostingError(
-      `That image is ${(input.bytes.byteLength / 1024 / 1024).toFixed(1)} MB. The limit is 8 MB — most phones can be told to send a smaller one.`,
+      `That file is ${(input.bytes.byteLength / 1024 / 1024).toFixed(1)} MB. The limit is 8 MB — most phones can be told to send a smaller photo, and a scanner to use a lower resolution.`,
     );
   }
-  if (!input.mimeType.startsWith("image/")) {
-    throw new PostingError("Receipts are images. Upload a photo, not a document.");
+  if (!readableType(input.mimeType)) {
+    throw new PostingError(
+      `A ${input.mimeType || "file of that kind"} cannot be read. Upload one of: ${READABLE_TYPES.join(", ")}.`,
+    );
   }
 
   const receipt = await prisma.receiptUpload.create({
@@ -102,11 +105,118 @@ export async function extractReceipt(companyId: string, receiptId: string) {
       where: { id: receipt.id },
       data: {
         status: "READY",
-        readError: thrown instanceof Error ? thrown.message.slice(0, 300) : "Could not read this image",
+        readError: thrown instanceof Error ? thrown.message.slice(0, 300) : "Could not read this file",
         readAt: new Date(),
       },
     });
   }
+}
+
+/**
+ * File a receipt into the company's own Google Drive folder.
+ *
+ * Why GAMIBOOK does the filing rather than watching a folder somebody drops
+ * files into: its Google access is `drive.file`, the narrow scope, which can
+ * see only files this app created itself. Reading a folder's other contents
+ * would mean a scope Google treats as restricted — a yearly security
+ * assessment, and read of the entire Drive rather than one folder. Filing the
+ * copy from here gets the same result through the door that is already open:
+ * one folder per company, a link on every row, and nothing granted that
+ * wasn't already.
+ *
+ * The copy is a convenience, never the record. What gets attached to the
+ * expense is the file in this app's own storage, so a receipt survives
+ * somebody tidying the Drive folder, and a book with no Google connection
+ * works exactly as before with no link on the row.
+ *
+ * Returns the row as it now stands. A failure is written to `driveError`
+ * rather than thrown: the receipt is uploaded, read and recordable, and the
+ * only thing missing is a shortcut.
+ */
+export async function fileReceiptToDrive(companyId: string, receiptId: string) {
+  const receipt = await prisma.receiptUpload.findFirst({
+    where: { id: receiptId, companyId },
+  });
+  if (!receipt) throw new PostingError("Receipt not found in this company");
+  // Already filed. Uploading a second copy would litter the folder with
+  // duplicates of the same receipt, which is the exact thing the queue is
+  // meant to prevent.
+  if (receipt.driveFileId) return receipt;
+
+  if (!driveConfigured()) {
+    return prisma.receiptUpload.update({
+      where: { id: receipt.id },
+      data: {
+        driveError:
+          "Google is not configured for this deployment, so receipts are not copied to Drive.",
+      },
+    });
+  }
+
+  try {
+    const company = await prisma.company.findUniqueOrThrow({
+      where: { id: companyId },
+      select: { name: true },
+    });
+    const folderId = await inboxFolderId(companyId, company.name);
+    const filed = await uploadToDrive({
+      companyId,
+      folderId,
+      // Named so the folder is readable on its own: the date the receipt bears
+      // sorts a year of paperwork far better than the phone's IMG_4471.
+      filename: driveFilename(receipt),
+      mimeType: receipt.mimeType,
+      bytes: await receiptBytes(receipt),
+    });
+
+    return await prisma.receiptUpload.update({
+      where: { id: receipt.id },
+      data: {
+        driveFileId: filed.fileId,
+        driveViewUrl: filed.viewUrl,
+        driveFiledAt: new Date(),
+        driveError: null,
+      },
+    });
+  } catch (thrown) {
+    // A transient Drive failure says so, because the nightly sweep will try
+    // again and the row should not read as permanently broken in the meantime.
+    const transient = thrown instanceof DriveError && thrown.transient;
+    const message = thrown instanceof Error ? thrown.message : "Could not file this to Drive";
+    return prisma.receiptUpload.update({
+      where: { id: receipt.id },
+      data: {
+        driveError: `${transient ? "Drive was busy — this will be tried again. " : ""}${message}`.slice(
+          0,
+          300,
+        ),
+      },
+    });
+  }
+}
+
+/**
+ * What the copy is called in Drive.
+ *
+ * Date first so a year of receipts sorts chronologically in the folder, then
+ * the vendor and amount the reader found, then the original filename's
+ * extension. A receipt that could not be read keeps its own filename — a
+ * guessed name is worse than an unhelpful one.
+ */
+function driveFilename(receipt: {
+  filename: string;
+  readDate: Date | null;
+  readVendorName: string | null;
+  readAmount: Prisma.Decimal | null;
+}): string {
+  const extension = receipt.filename.match(/\.[A-Za-z0-9]{1,8}$/)?.[0] ?? "";
+  const parts = [
+    receipt.readDate ? receipt.readDate.toISOString().slice(0, 10) : null,
+    receipt.readVendorName,
+    receipt.readAmount ? money(receipt.readAmount).toFixed(2) : null,
+  ].filter(Boolean);
+  if (parts.length === 0) return receipt.filename.slice(0, 200);
+  return `${parts.join(" — ").replace(/[\\/]/g, "-").slice(0, 180)}${extension}`;
 }
 
 /**
@@ -174,7 +284,10 @@ export async function approveReceipt(input: {
     // alongside it rather than instead of it — they answer different
     // questions, and one is not a substitute for the other.
     receiptFileKey: receipt.fileKey,
-    receiptUrl: safeExternalUrl(input.fileUrl),
+    // The Drive copy, unless somebody typed a different link on the form. The
+    // link is how a reviewer gets back to the original from the expense, and
+    // having filed the copy there it would be perverse to make them paste it.
+    receiptUrl: safeExternalUrl(input.fileUrl ?? receipt.driveViewUrl),
     userId: input.userId,
     role: input.role,
   });

@@ -67,7 +67,7 @@ describe("receipt inbox", () => {
     expect(await prisma.expense.count()).toBe(0);
   });
 
-  it("refuses an empty file, an oversized one and a non-image", async () => {
+  it("refuses an empty file, an oversized one and a format nothing can read", async () => {
     await expect(
       uploadReceipt({
         companyId: fixture.company.id,
@@ -92,11 +92,27 @@ describe("receipt inbox", () => {
       uploadReceipt({
         companyId: fixture.company.id,
         userId: owner.id,
-        filename: "notes.pdf",
-        mimeType: "application/pdf",
+        filename: "notes.txt",
+        mimeType: "text/plain",
         bytes: PIXEL,
       }),
-    ).rejects.toThrow(/Receipts are images/);
+    ).rejects.toThrow(/cannot be read/);
+  });
+
+  // Half of what a supplier hands over is a PDF, and a queue that took only
+  // photographs sent those back to being typed in by hand.
+  it("takes a PDF as readily as a photograph", async () => {
+    const receipt = await uploadReceipt({
+      companyId: fixture.company.id,
+      userId: owner.id,
+      filename: "official-receipt.pdf",
+      mimeType: "application/pdf",
+      bytes: PIXEL,
+    });
+
+    expect(receipt.mimeType).toBe("application/pdf");
+    expect(receipt.status).toBe("PENDING");
+    expect(await storage().get(receipt.fileKey)).toEqual(PIXEL);
   });
 
   it("approves into a direct expense and posts it", async () => {

@@ -3,6 +3,7 @@ import { runRecurringInvoices } from "@/lib/invoices/recurring";
 import { runRecurringBills } from "@/lib/payables/recurring-bills";
 import { runBankAutoLink } from "@/lib/bank/auto-link";
 import { runInboxPoll } from "@/lib/receipts/inbox";
+import { runReceiptSweep } from "@/lib/receipts/sweep";
 import { pruneRateLimits } from "@/lib/rate-limit";
 import { expireStaleHolds } from "@/lib/bookings/expire";
 import { runReportSchedules } from "@/lib/reports/schedules";
@@ -72,6 +73,15 @@ export const JOBS: Job[] = [
     name: "receipt-inbox-poll",
     everyMinutes: 60,
     run: () => runInboxPoll(),
+  },
+  {
+    // The net under the receipt queue: files whose reading or whose copy to
+    // Drive did not happen when they were uploaded. Hourly, not nightly —
+    // nothing waits on it, so trying again sooner is simply better, and a
+    // pass with nothing to do is one indexed query.
+    name: "receipt-sweep",
+    everyMinutes: 60,
+    run: () => runReceiptSweep(),
   },
   {
     // Only the LINK outcome, only where exactly one payment can be meant.

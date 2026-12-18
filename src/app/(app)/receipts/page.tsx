@@ -1,3 +1,4 @@
+import type { ReceiptStatus } from "@prisma/client";
 import { pageTitle } from "@/lib/brand";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -9,9 +10,12 @@ import {
   approveReceipt,
   dismissReceipt,
   extractReceipt,
+  fileReceiptToDrive,
   restoreReceipt,
   uploadReceipt,
 } from "@/lib/receipts/service";
+import { suggestCoding } from "@/lib/receipts/suggest";
+import { READABLE_TYPES } from "@/lib/receipts/extract";
 import { dismissInboxMessage, restoreInboxMessage } from "@/lib/receipts/inbox";
 import { money, parseMoney } from "@/lib/money";
 import { formatMoney, SUPPORTED_CURRENCIES } from "@/lib/currency";
@@ -52,6 +56,7 @@ export default async function ReceiptsPage({
     show?: string;
     open?: string;
     tab?: string;
+    view?: string;
   }>;
 }) {
   const scope = await sectionScope("VENDORS");
@@ -63,16 +68,33 @@ export default async function ReceiptsPage({
   // Two ways paperwork arrives — photographed, or forwarded by email — and
   // they are different enough to deserve their own list rather than one
   // mixed queue sorted by an accident of how it got here.
-  const tab = params.tab === "email" ? "email" : "photos";
+  const tab = params.tab === "email" ? "email" : "files";
+
+  // Three states a synced file can be in, and they are the three the user
+  // asked for: waiting to be looked at, turned into an expense, set aside.
+  // `show=dismissed` still lands on Rejected — it is what the email tab uses
+  // and what older links say.
+  const view =
+    params.view === "accepted"
+      ? "accepted"
+      : params.view === "rejected" || params.show === "dismissed"
+        ? "rejected"
+        : "review";
+  const statusFilter =
+    view === "accepted"
+      ? ("APPROVED" as const)
+      : view === "rejected"
+        ? ("DISMISSED" as const)
+        : { in: ["PENDING", "READY"] as ReceiptStatus[] };
 
   const [company, receipts, vendors, accounts, paymentAccounts] = await Promise.all([
     prisma.company.findFirstOrThrow({ where: { id: scope.companyId } }),
     prisma.receiptUpload.findMany({
-      where: {
-        ...scope.where,
-        status: showDismissed ? "DISMISSED" : { in: ["PENDING", "READY"] },
+      where: { ...scope.where, status: statusFilter },
+      include: {
+        uploadedBy: { select: { name: true, email: true } },
+        expense: { select: { id: true, reference: true, description: true } },
       },
-      include: { uploadedBy: { select: { name: true, email: true } } },
       orderBy: { createdAt: "desc" },
       take: 100,
     }),
@@ -103,6 +125,22 @@ export default async function ReceiptsPage({
     prisma.inboxMessage.count({ where: { ...scope.where, status: "WAITING" } }),
   ]);
 
+  // The counts on the three view tabs, and the coding suggestions for the rows
+  // on screen. Both are needed whichever view is showing, so they go in one
+  // pass alongside each other.
+  const [counts, suggestions] = await Promise.all([
+    prisma.receiptUpload.groupBy({
+      by: ["status"],
+      where: scope.where,
+      _count: { _all: true },
+    }),
+    suggestCoding(scope.companyId, receipts),
+  ]);
+  const countOf = (statuses: string[]) =>
+    counts
+      .filter((row) => statuses.includes(row.status))
+      .reduce((total, row) => total + row._count._all, 0);
+
   const open = params.open ? (receipts.find((r) => r.id === params.open) ?? null) : null;
   const reads = readerConfigured();
   // Only worth mentioning when reading is on and a photo slipped through
@@ -115,9 +153,10 @@ export default async function ReceiptsPage({
     "use server";
     const inner = await sectionScope("VENDORS");
     const files = formData.getAll("photos").filter((f): f is File => f instanceof File && f.size > 0);
-    if (files.length === 0) failTo("/receipts", "Choose at least one photo");
+    if (files.length === 0) failTo("/receipts", "Choose at least one file");
 
     let read = 0;
+    let toDrive = 0;
     for (const file of files) {
       try {
         const receipt = await uploadReceipt({
@@ -135,6 +174,13 @@ export default async function ReceiptsPage({
         } catch {
           // Left as PENDING; the row offers a Read button.
         }
+        // Filed after reading, not before, so the copy in Drive is named with
+        // the date and vendor the reader found rather than IMG_4471.jpg.
+        // Best-effort on purpose: a book with no Google connection, or a Drive
+        // that is briefly unhappy, must not lose the upload. The failure is
+        // written onto the row and the nightly sweep tries again.
+        const filed = await fileReceiptToDrive(inner.companyId, receipt.id);
+        if (filed.driveFileId) toDrive += 1;
       } catch (thrown) {
         if (thrown instanceof PostingError || thrown instanceof ConfigurationError) {
           failTo("/receipts", thrown.message);
@@ -148,7 +194,7 @@ export default async function ReceiptsPage({
       userId: inner.userId,
       action: "receipt.uploaded",
       entityType: "ReceiptUpload",
-      summary: `${files.length} photo${files.length === 1 ? "" : "s"}, ${read} read`,
+      summary: `${files.length} file${files.length === 1 ? "" : "s"}, ${read} read, ${toDrive} filed to Drive`,
     });
     redirect("/receipts?saved=1");
   }
@@ -204,7 +250,7 @@ export default async function ReceiptsPage({
       }
       throw thrown;
     }
-    redirect("/receipts?saved=1");
+    redirect("/receipts?view=accepted&saved=1");
   }
 
   async function dismiss(formData: FormData) {
@@ -222,7 +268,7 @@ export default async function ReceiptsPage({
       if (thrown instanceof PostingError) failTo("/receipts", thrown.message);
       throw thrown;
     }
-    redirect("/receipts");
+    redirect("/receipts?view=rejected");
   }
 
   async function dismissForwarded(formData: FormData) {
@@ -258,12 +304,21 @@ export default async function ReceiptsPage({
     redirect("/receipts");
   }
 
+  async function refile(formData: FormData) {
+    "use server";
+    const inner = await sectionScope("VENDORS");
+    inner.requireRole("OWNER");
+    const id = String(formData.get("receiptId") || "");
+    await fileReceiptToDrive(inner.companyId, id);
+    redirect(`/receipts?open=${id}`);
+  }
+
   return (
     <>
       <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
         <PageHeader
           title="Receipt inbox"
-          description="Paperwork waiting to be entered — photographed here, or forwarded by email. Nothing is in the books until you record it."
+          description="Paperwork waiting to be entered — uploaded here, or forwarded by email. Each file is read, filed to the company's Drive folder, and waits. Nothing is in the books until you press Record."
         />
         <Link href="/receipts/settings">
           <Button variant="secondary">Bills by email</Button>
@@ -272,7 +327,7 @@ export default async function ReceiptsPage({
 
       <div className="mb-4 flex gap-1 border-b border-slate-200 dark:border-slate-800">
         {[
-          { key: "photos", label: "Photos", href: "/receipts" },
+          { key: "files", label: "Synced files", href: "/receipts" },
           {
             key: "email",
             label: `Forwarded by email${waitingByEmail > 0 ? ` (${waitingByEmail})` : ""}`,
@@ -296,7 +351,7 @@ export default async function ReceiptsPage({
 
       {params.error ? <Alert tone="error">{params.error}</Alert> : null}
       {params.saved ? <Alert tone="success">Done.</Alert> : null}
-      {tab === "photos" && pendingCount > 0 ? (
+      {tab === "files" && pendingCount > 0 ? (
         <Alert tone="info">
           {pendingCount} photo{pendingCount === 1 ? " has" : "s have"} not been read yet — use
           Read on the row, or fill the fields in by hand.
@@ -314,28 +369,67 @@ export default async function ReceiptsPage({
       ) : (
       <div className="mt-4 grid gap-6 lg:grid-cols-[2fr_1fr]">
         <Card>
-          <div className="mb-3 flex items-center justify-between">
-            <h2 className="text-sm font-semibold">
-              {showDismissed ? "Dismissed" : "Waiting"}
-            </h2>
-            <Link
-              className="text-xs underline"
-              href={showDismissed ? "/receipts" : "/receipts?show=dismissed"}
-            >
-              {showDismissed ? "Back to the queue" : "Show dismissed"}
-            </Link>
+          {/* For review, Accepted, Rejected. Counts on each, because the
+              useful question on opening this screen is "is there anything to
+              do", and a number answers it before the list has been read. */}
+          <div className="mb-3 flex flex-wrap gap-1">
+            {[
+              {
+                key: "review",
+                label: "For review",
+                count: countOf(["PENDING", "READY"]),
+                href: "/receipts",
+              },
+              {
+                key: "accepted",
+                label: "Accepted",
+                count: countOf(["APPROVED"]),
+                href: "/receipts?view=accepted",
+              },
+              {
+                key: "rejected",
+                label: "Rejected",
+                count: countOf(["DISMISSED"]),
+                href: "/receipts?view=rejected",
+              },
+            ].map((entry) => (
+              <Link
+                key={entry.key}
+                href={entry.href}
+                aria-current={view === entry.key ? "page" : undefined}
+                className={`rounded-full px-3 py-1 text-xs font-medium ${
+                  view === entry.key
+                    ? "bg-brand-100 text-brand-800 dark:bg-brand-900/40 dark:text-brand-200"
+                    : "text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+                }`}
+              >
+                {entry.label}
+                {entry.count > 0 ? ` (${entry.count})` : ""}
+              </Link>
+            ))}
           </div>
 
           {receipts.length === 0 ? (
-            <EmptyState title={showDismissed ? "Nothing dismissed" : "Nothing waiting"}>
-              {showDismissed
-                ? "Receipts you set aside show up here, and can be put back."
-                : "Add photos on the right. Each one is read for its date, total and description, then waits for you to approve it."}
+            <EmptyState
+              title={
+                view === "accepted"
+                  ? "Nothing recorded yet"
+                  : view === "rejected"
+                    ? "Nothing rejected"
+                    : "Nothing to review"
+              }
+            >
+              {view === "accepted"
+                ? "Receipts you have pressed Record on show up here, each linked to the expense it became."
+                : view === "rejected"
+                  ? "Receipts you set aside show up here. Nothing is deleted, and anything here can be put back."
+                  : "Add files on the right. Each one is read for its date, total, vendor and description, filed to the company's Drive folder, and waits here for you."}
             </EmptyState>
           ) : (
             <ul className="space-y-2">
               {receipts.map((receipt) => {
                 const isOpen = open?.id === receipt.id;
+                const suggestion = suggestions.get(receipt.id);
                 const lowConfidence =
                   receipt.readConfidence !== null && money(receipt.readConfidence).lessThan("0.6");
                 return (
@@ -344,13 +438,27 @@ export default async function ReceiptsPage({
                     className="rounded-lg border border-slate-200 dark:border-slate-800"
                   >
                     <div className="flex items-center gap-3 p-3">
-                      <Link
-                        href={`/receipts/${receipt.id}/image`}
-                        target="_blank"
-                        className="shrink-0 text-xs underline"
-                      >
-                        View
-                      </Link>
+                      <div className="flex shrink-0 flex-col gap-0.5 text-xs">
+                        <Link
+                          href={`/receipts/${receipt.id}/image`}
+                          target="_blank"
+                          className="underline"
+                        >
+                          View
+                        </Link>
+                        {/* The link back to the original in Drive, which is
+                            what somebody checking a figure actually opens. */}
+                        {receipt.driveViewUrl ? (
+                          <Link
+                            href={receipt.driveViewUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="underline"
+                          >
+                            Drive
+                          </Link>
+                        ) : null}
+                      </div>
                       <div className="min-w-0 flex-1">
                         <div className="truncate text-sm">
                           {receipt.readDescription ?? receipt.filename}
@@ -382,6 +490,24 @@ export default async function ReceiptsPage({
                             {receipt.readError}
                           </div>
                         ) : null}
+                        {/* Said out loud rather than shown as a missing link:
+                            a book whose Google connection has lapsed should
+                            know that, not wonder where the Drive link went. */}
+                        {receipt.driveError && !receipt.driveFileId ? (
+                          <div className="mt-1 text-xs text-amber-700 dark:text-amber-400">
+                            Not filed to Drive — {receipt.driveError}
+                          </div>
+                        ) : null}
+                        {view === "accepted" && receipt.expense ? (
+                          <div className="mt-1 text-xs text-emerald-700 dark:text-emerald-400">
+                            Recorded as {receipt.expense.reference ?? receipt.expense.description}
+                          </div>
+                        ) : null}
+                        {view === "rejected" && receipt.dismissedReason ? (
+                          <div className="mt-1 text-xs text-slate-500">
+                            Rejected — {receipt.dismissedReason}
+                          </div>
+                        ) : null}
                         {lowConfidence && !receipt.readError ? (
                           <div className="mt-1 text-xs text-amber-700 dark:text-amber-400">
                             Read with low confidence — check every figure.
@@ -389,7 +515,16 @@ export default async function ReceiptsPage({
                         ) : null}
                       </div>
                       <div className="flex shrink-0 items-center gap-1">
-                        {showDismissed ? (
+                        {view === "accepted" ? (
+                          receipt.expense ? (
+                            <Link
+                              href={`/expenses/${receipt.expense.id}`}
+                              className="inline-flex h-9 items-center rounded-md px-3 text-sm font-medium text-slate-600 hover:bg-brand-50 hover:text-brand-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                            >
+                              Open the expense
+                            </Link>
+                          ) : null
+                        ) : view === "rejected" ? (
                           <form action={restore}>
                             <input type="hidden" name="receiptId" value={receipt.id} />
                             <Button variant="ghost" type="submit">
@@ -406,6 +541,16 @@ export default async function ReceiptsPage({
                                 </Button>
                               </form>
                             ) : null}
+                            {/* Filing failed and nobody should have to wait
+                                for tonight's sweep to try again. */}
+                            {receipt.driveError && !receipt.driveFileId ? (
+                              <form action={refile}>
+                                <input type="hidden" name="receiptId" value={receipt.id} />
+                                <Button variant="ghost" type="submit">
+                                  File to Drive
+                                </Button>
+                              </form>
+                            ) : null}
                             <Link
                               href={isOpen ? "/receipts" : `/receipts?open=${receipt.id}`}
                               className="inline-flex h-9 items-center rounded-md px-3 text-sm font-medium text-slate-600 hover:bg-brand-50 hover:text-brand-700 dark:text-slate-300 dark:hover:bg-slate-800"
@@ -419,6 +564,25 @@ export default async function ReceiptsPage({
 
                     {isOpen ? (
                       <div className="border-t border-slate-200 p-3 dark:border-slate-800">
+                        {/* What the suggestion is and why, in one sentence, so
+                            a wrong one is obvious before it is saved. */}
+                        {suggestion?.vendorName ? (
+                          <p className="mb-3 rounded-md bg-slate-50 px-3 py-2 text-xs text-slate-600 dark:bg-slate-800/60 dark:text-slate-300">
+                            Matched to <strong>{suggestion.vendorName}</strong>
+                            {suggestion.match === "contains" ? " (by part of the name)" : ""}
+                            {suggestion.accountLabel ? (
+                              <>
+                                , last coded to <strong>{suggestion.accountLabel}</strong>
+                                {suggestion.lastUsedOn
+                                  ? ` on ${formatAccountingDate(suggestion.lastUsedOn)}`
+                                  : ""}
+                                . Change anything below before recording.
+                              </>
+                            ) : (
+                              <>. No direct expense for them yet, so the account is yours to pick.</>
+                            )}
+                          </p>
+                        ) : null}
                         <form action={approve} className="space-y-3">
                           <input type="hidden" name="receiptId" value={receipt.id} />
                           {/* Two columns, read across: what it is and when,
@@ -439,7 +603,7 @@ export default async function ReceiptsPage({
                               />
                             </Field>
                             <Field label="Vendor" hint="Required for a bill.">
-                              <Select name="vendorId" defaultValue="">
+                              <Select name="vendorId" defaultValue={suggestion?.vendorId ?? ""}>
                                 <option value="">None</option>
                                 {vendors.map((vendor) => (
                                   <option key={vendor.id} value={vendor.id}>
@@ -455,7 +619,15 @@ export default async function ReceiptsPage({
                               <Input name="reference" />
                             </Field>
                             <Field label="Paid from" hint="Used for a direct expense.">
-                              <Select name="paymentAccountId" defaultValue={paymentAccounts[0]?.id}>
+                              {/* The account this vendor's last direct expense
+                                  was paid from, falling back to the first cash
+                                  or card account in the chart. */}
+                              <Select
+                                name="paymentAccountId"
+                                defaultValue={
+                                  suggestion?.paymentAccountId ?? paymentAccounts[0]?.id
+                                }
+                              >
                                 {paymentAccounts.map((account) => (
                                   <option key={account.id} value={account.id}>
                                     {account.code} — {account.name}
@@ -485,7 +657,9 @@ export default async function ReceiptsPage({
                             <Field label="Account">
                               <Select
                                 name="expenseAccountId"
-                                defaultValue={firstCodingAccount(accounts)}
+                                defaultValue={
+                                  suggestion?.expenseAccountId ?? firstCodingAccount(accounts)
+                                }
                                 required
                               >
                                 <AccountOptions groups={accounts} />
@@ -493,13 +667,18 @@ export default async function ReceiptsPage({
                             </Field>
                             <Field
                               label="File link"
-                              hint="Optional. Paste a Google Drive link and it becomes a click-through on the expense."
+                              hint={
+                                receipt.driveViewUrl
+                                  ? "The copy filed to this company's Drive folder. It becomes a click-through on the expense."
+                                  : "Optional. Paste a Google Drive link and it becomes a click-through on the expense."
+                              }
                             >
                               <Input
                                 name="fileUrl"
                                 type="url"
                                 inputMode="url"
                                 placeholder="https://drive.google.com/…"
+                                defaultValue={receipt.driveViewUrl ?? ""}
                               />
                             </Field>
                             <Field label="Currency">
@@ -521,9 +700,10 @@ export default async function ReceiptsPage({
                                 lands under the figures it commits rather than
                                 under the whole form. */}
                             <div className="flex flex-col items-end sm:col-start-2">
-                              <Button type="submit">Save</Button>
+                              <Button type="submit">Record</Button>
                               <p className="mt-1 text-xs text-slate-500">
-                                The photo is attached to the expense.
+                                Records the expense and posts it. The file is
+                                attached, and the Drive link travels with it.
                               </p>
                             </div>
                           </div>
@@ -537,7 +717,7 @@ export default async function ReceiptsPage({
                             </Field>
                           </div>
                           <Button variant="secondary" type="submit">
-                            Dismiss
+                            Reject
                           </Button>
                         </form>
                       </div>
@@ -550,17 +730,19 @@ export default async function ReceiptsPage({
         </Card>
 
         <Card tone="muted">
-          <h2 className="mb-3 text-sm font-semibold">Add photos</h2>
+          <h2 className="mb-3 text-sm font-semibold">Add receipts</h2>
           <form action={upload} className="space-y-4">
             <Field
-              label="Receipt photos"
-              hint="Several at once is fine. On a phone this offers the camera."
+              label="Receipt files"
+              hint="Photos or PDFs, several at once. On a phone the file picker still offers the camera."
             >
+              {/* `capture` is deliberately not set: it pushes some phones
+                  straight into the camera, which would make a PDF
+                  unchoosable on the device most likely to hold one. */}
               <Input
                 type="file"
                 name="photos"
-                accept="image/*"
-                capture="environment"
+                accept={READABLE_TYPES.join(",")}
                 multiple
                 required
               />
@@ -570,14 +752,16 @@ export default async function ReceiptsPage({
           <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">
             {reads ? (
               <>
-                Each photo is read for its date, total and description. What it
-                reads is a suggestion — the figures you approve are the ones
-                recorded.
+                Each file is read for its date, total, vendor and description,
+                then filed to this company&apos;s Google Drive folder. What it
+                reads is a suggestion — the figures you record are the ones
+                that reach the books.
               </>
             ) : (
               <>
-                Reading photos automatically is off. Photos are stored and
-                listed here; type the date, amount and description in yourself.
+                Reading receipts automatically is off. Files are stored,
+                filed to Drive and listed here; type the date, amount and
+                description in yourself.
                 Set ANTHROPIC_API_KEY in the deployment to turn reading on — it
                 applies to new uploads, and nothing else changes.
               </>

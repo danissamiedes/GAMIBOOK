@@ -4325,3 +4325,76 @@ template. The class picker inherited the same defect the moment it was added.
 `key={editing?.id ?? "new"}` rebuilds the form and fixes both. Nothing
 server-side can see this, so the regression test is an e2e one, and it was
 checked against the unfixed page before being kept.
+
+## Receipts: synced files, suggested coding, and why GAMIBOOK does the filing
+
+**The automation was asked for as "a person drops a receipt in a Google Drive
+folder and the system picks it up overnight". It is built the other way round:
+a person uploads on the Receipts screen and GAMIBOOK files the copy into that
+company's Drive folder.** The reason is the OAuth scope. This app holds
+`drive.file`, which can see only files it created itself. Reading what somebody
+else put in a folder needs `drive.readonly` — a scope Google classes as
+restricted, meaning a yearly paid security assessment before it can be used
+beyond a handful of test accounts, and read access to the whole of that Drive
+rather than one folder. Filing from this side reaches the same destination
+through the door already open: one folder per company, a Drive link on every
+row, and no new grant.
+
+**The Drive copy is a convenience, never the record.** What is attached to the
+recorded expense is the file in this app's own private storage. A receipt
+survives somebody tidying the Drive folder, and a book with no Google
+connection works exactly as it did before, with no link on the row and a
+sentence saying why.
+
+**Reading happens on upload, not at the cut-off.** The 12AM Manila cut-off was
+asked for because, with Drive as the intake, something has to decide what is
+new. Nothing is waiting on it now: a receipt uploaded at two in the afternoon
+is read and reviewable at two in the afternoon. What remains is `receipt-sweep`,
+an hourly safety net for the bad day — the reader was briefly down, Drive
+answered 503, a lapsed Google connection has since been reconnected, or the API
+key was only set this afternoon. Hourly rather than nightly because nothing
+depends on it, so trying again sooner is strictly better. It gives up after a
+week, because a receipt that has failed for a month will not start working and
+retrying it for ever is a bill nobody asked for; the row keeps its reason and a
+**File to Drive** button.
+
+**PDFs count as receipts.** Half of what a supplier hands over is a PDF — an
+emailed official receipt, a scanned batch — and a queue that took only
+photographs sent all of those back to being typed in by hand. The model reads
+one natively, so it is a different content block and nothing else. `capture` was
+dropped from the file input at the same time: it pushes some phones straight
+into the camera, which would make a PDF unchoosable on the device most likely
+to be holding one.
+
+**The coding suggestion is the dullest rule that is right most of the time:**
+match the vendor name the reader found against the book's own vendor list, then
+offer the account and the payment account that vendor's last direct expense
+used. No model, no scoring, no learned weights — because the row has to be able
+to say *why*, and "Meralco, last coded to 6200 Utilities on 1 September" is a
+sentence somebody can agree or disagree with in a second. A confidence
+percentage is not. A name that matches only by containing the other says so, so
+a wrong match is visible before it is saved.
+
+**It suggests nothing it cannot justify.** A vendor with no direct expense yet
+is still filled in — that is the same look-up saved — but the account is left to
+be picked. An account retired since it was last used is not offered at all: a
+default that cannot be saved is worse than no default. A voided expense is not
+history.
+
+**Accepted / Rejected / For review are views of the queue, not a new table.**
+The existing `ReceiptUpload` statuses already said exactly this (PENDING and
+READY are waiting, APPROVED is recorded, DISMISSED is set aside), so the three
+tabs are three filters over one list with counts on each. Rejecting deletes
+nothing and Put back is the way out of it.
+
+**One tab, not two.** This was asked for as a separate SYNCED FILES section
+alongside the existing photo queue. With uploads coming in through GAMIBOOK
+there is nothing to put in a second queue — every receipt is filed to Drive, so
+a "Drive" tab beside "Photos" would list the same rows twice. The Photos tab was
+renamed **Synced files** and given the three views instead.
+
+**Record is the only step that posts, and it posts what is on the form.** The
+reading only decided what the fields were pre-filled with. The Drive link
+travels onto the expense as its `receiptUrl` unless somebody typed a different
+one, so a reviewer reaches the original from the expense without pasting
+anything.

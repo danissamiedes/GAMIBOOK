@@ -37,6 +37,7 @@ export function CodingLineEditor({
   initialLines,
   descriptionRequired = false,
   descriptionPlaceholder,
+  compact = false,
 }: {
   /** The whole chart, grouped (SPEC §8.2). */
   accounts: AccountGroup[];
@@ -54,6 +55,17 @@ export function CodingLineEditor({
   /** True where the line's description is the document, as on a receipt. */
   descriptionRequired?: boolean;
   descriptionPlaceholder?: string;
+  /**
+   * For a host narrower than a page of its own — the receipt queue, where the
+   * editor sits beside a preview inside the layout's maximum width.
+   *
+   * It lowers the width below which the table starts scrolling sideways, not
+   * the proportions: the columns are percentages, and at 600px they are still
+   * a readable description, a picker, a class and a dozen characters of money.
+   * The comfortable floor is a comfort, and a comfort that pushes the Amount
+   * column off the card has stopped being one.
+   */
+  compact?: boolean;
 }) {
   const classed = classes.length > 0;
   const blank = (): CodingLine => ({
@@ -93,7 +105,15 @@ export function CodingLineEditor({
             is the column somebody types a sentence into, while the account is
             a picker and the amount is a dozen characters at most. */}
         <table
-          className={`w-full table-fixed text-sm ${classed ? "min-w-[820px]" : "min-w-[640px]"}`}
+          className={`w-full table-fixed text-sm ${
+            compact
+              ? classed
+                ? "min-w-[600px]"
+                : "min-w-[460px]"
+              : classed
+                ? "min-w-[820px]"
+                : "min-w-[640px]"
+          }`}
         >
           <colgroup>
             <col className={classed ? "w-[32%]" : "w-[44%]"} />

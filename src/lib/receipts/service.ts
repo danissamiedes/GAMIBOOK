@@ -7,9 +7,16 @@ import { isSupportedCurrency } from "@/lib/currency";
 import { storage, storageKeys, withStorage } from "@/lib/storage";
 import { writeAudit } from "@/lib/audit";
 import { recordExpense } from "@/lib/payables/expenses";
+import type { ExpenseLineInput } from "@/lib/payables/expense-lines";
 import { safeExternalUrl } from "@/lib/links";
 import { readReceipt, readableType, READABLE_TYPES } from "./extract";
-import { DriveError, driveConfigured, inboxFolderId, uploadToDrive } from "@/lib/google/drive";
+import {
+  DriveError,
+  driveConfigured,
+  inboxFolderId,
+  renameInDrive,
+  uploadToDrive,
+} from "@/lib/google/drive";
 
 /**
  * The receipt inbox (SPEC §8.2 extension).
@@ -133,7 +140,11 @@ export async function extractReceipt(companyId: string, receiptId: string) {
  * rather than thrown: the receipt is uploaded, read and recordable, and the
  * only thing missing is a shortcut.
  */
-export async function fileReceiptToDrive(companyId: string, receiptId: string) {
+export async function fileReceiptToDrive(
+  companyId: string,
+  receiptId: string,
+  settled?: { date?: Date | null; vendorName?: string | null },
+) {
   const receipt = await prisma.receiptUpload.findFirst({
     where: { id: receiptId, companyId },
   });
@@ -164,7 +175,7 @@ export async function fileReceiptToDrive(companyId: string, receiptId: string) {
       folderId,
       // Named so the folder is readable on its own: the date the receipt bears
       // sorts a year of paperwork far better than the phone's IMG_4471.
-      filename: driveFilename(receipt),
+      filename: receiptDriveName(receipt, settled),
       mimeType: receipt.mimeType,
       bytes: await receiptBytes(receipt),
     });
@@ -196,27 +207,82 @@ export async function fileReceiptToDrive(companyId: string, receiptId: string) {
 }
 
 /**
- * What the copy is called in Drive.
+ * What the copy is called in Drive: `YYYY-MM-DD_Vendor Name.jpg`.
  *
- * Date first so a year of receipts sorts chronologically in the folder, then
- * the vendor and amount the reader found, then the original filename's
- * extension. A receipt that could not be read keeps its own filename — a
- * guessed name is worse than an unhelpful one.
+ * Date first so a year of paperwork sorts chronologically in the folder, then
+ * who it was with, then the original filename's extension so the file still
+ * opens in the right thing.
+ *
+ * Both halves can be missing and are filled in from the best thing available.
+ * At upload that is whatever the reader made of the picture; when somebody
+ * presses Record it is what they actually recorded, which is why the file is
+ * renamed then. A receipt with nothing to go on keeps its own filename: a
+ * guessed name is worse than an unhelpful one, and `1970-01-01_Unknown.jpg`
+ * is a lie that sorts to the top of the folder.
  */
-function driveFilename(receipt: {
+export function receiptDriveName(receipt: {
   filename: string;
   readDate: Date | null;
   readVendorName: string | null;
-  readAmount: Prisma.Decimal | null;
-}): string {
+}, override?: { date?: Date | null; vendorName?: string | null }): string {
   const extension = receipt.filename.match(/\.[A-Za-z0-9]{1,8}$/)?.[0] ?? "";
-  const parts = [
-    receipt.readDate ? receipt.readDate.toISOString().slice(0, 10) : null,
-    receipt.readVendorName,
-    receipt.readAmount ? money(receipt.readAmount).toFixed(2) : null,
-  ].filter(Boolean);
-  if (parts.length === 0) return receipt.filename.slice(0, 200);
-  return `${parts.join(" — ").replace(/[\\/]/g, "-").slice(0, 180)}${extension}`;
+  const date = override?.date ?? receipt.readDate;
+  const vendor = (override?.vendorName ?? receipt.readVendorName)?.trim() || null;
+  if (!date && !vendor) return receipt.filename.slice(0, 200);
+
+  const parts = [date ? date.toISOString().slice(0, 10) : null, vendor].filter(Boolean);
+  // Slashes would make Drive read the name as a path, and a run of spaces
+  // round the underscore reads as a typo rather than a separator.
+  const name = parts.join("_").replace(/[\\/]/g, "-").replace(/\s+/g, " ").trim();
+  return `${name.slice(0, 180)}${extension}`;
+}
+
+/**
+ * Settle the name of the Drive copy once a receipt has been dealt with.
+ *
+ * Called when it becomes an expense and when it is rejected, because both are
+ * moments when somebody has decided what the thing is — and a folder named
+ * after decisions is worth more than one named after guesses.
+ *
+ * Files it first if it never got there (the upload-time attempt failed, or
+ * Google was connected only afterwards), so Record is also the last chance for
+ * a receipt to reach Drive at all. Never throws: the expense is recorded and
+ * the ledger is right whatever Google says, and the reason lands on the row.
+ */
+export async function nameReceiptInDrive(
+  companyId: string,
+  receiptId: string,
+  settled: { date?: Date | null; vendorName?: string | null },
+) {
+  const receipt = await prisma.receiptUpload.findFirst({
+    where: { id: receiptId, companyId },
+  });
+  if (!receipt) return null;
+
+  if (!receipt.driveFileId) {
+    const filed = await fileReceiptToDrive(companyId, receiptId, settled);
+    return filed;
+  }
+
+  const name = receiptDriveName(receipt, settled);
+  try {
+    await renameInDrive({ companyId, fileId: receipt.driveFileId, name });
+    return await prisma.receiptUpload.update({
+      where: { id: receipt.id },
+      data: { driveError: null },
+    });
+  } catch (thrown) {
+    // The copy is still there under its old name, which is the thing that
+    // matters; only the label is stale.
+    return prisma.receiptUpload.update({
+      where: { id: receipt.id },
+      data: {
+        driveError: `Filed, but could not be renamed: ${
+          thrown instanceof Error ? thrown.message : "Drive refused the rename"
+        }`.slice(0, 300),
+      },
+    });
+  }
 }
 
 /**
@@ -241,11 +307,14 @@ export async function approveReceipt(input: {
   receiptId: string;
   kind: "DIRECT" | "BILL";
   date: Date;
-  amount: Prisma.Decimal.Value;
+  /** The accounts it is split across. One line is the common case. */
+  lines?: ExpenseLineInput[] | null;
+  /** The older single-account shape, still accepted. Ignored with `lines`. */
+  amount?: Prisma.Decimal.Value | null;
   currency: string;
   fxRate?: Prisma.Decimal.Value;
   description: string;
-  expenseAccountId: string;
+  expenseAccountId?: string | null;
   paymentAccountId?: string | null;
   vendorId?: string | null;
   dueDate?: Date | null;
@@ -270,8 +339,11 @@ export async function approveReceipt(input: {
     date: input.date,
     currency: input.currency,
     fxRate: input.fxRate,
-    amount: input.amount,
-    expenseAccountId: input.expenseAccountId,
+    // Lines when the form sent them, the single account when an older caller
+    // did. `readExpenseLines` has taken both shapes since bills grew a split.
+    lines: input.lines ?? undefined,
+    amount: input.amount ?? undefined,
+    expenseAccountId: input.expenseAccountId ?? undefined,
     paymentAccountId: input.paymentAccountId,
     dueDate: input.dueDate,
     description: input.description,
@@ -297,6 +369,14 @@ export async function approveReceipt(input: {
     data: { status: "APPROVED", expenseId: expense.id },
   });
 
+  // Now that it is settled, the copy in Drive is named after what was
+  // recorded rather than after what a model guessed off the picture. Filed
+  // here if it never made it, so Record is the last chance it gets.
+  const named = await nameReceiptInDrive(input.companyId, receipt.id, {
+    date: input.date,
+    vendorName: await vendorNameFor(input.companyId, input.vendorId),
+  });
+
   await writeAudit({
     companyId: input.companyId,
     userId: input.userId,
@@ -307,7 +387,7 @@ export async function approveReceipt(input: {
     data: { expenseId: expense.id, kind: input.kind },
   });
 
-  return { receipt: approved, expense };
+  return { receipt: named ?? approved, expense };
 }
 
 /** Out of the queue, still on file. Nothing is deleted. */
@@ -336,6 +416,12 @@ export async function dismissReceipt(input: {
     },
   });
 
+  // Rejected is a decision too, and the folder should say so rather than
+  // keeping whatever provisional name the upload gave it. Nothing was
+  // recorded, so the best available date and vendor are the ones that were
+  // read off the file.
+  const named = await nameReceiptInDrive(input.companyId, receipt.id, {});
+
   await writeAudit({
     companyId: input.companyId,
     userId: input.userId,
@@ -345,7 +431,23 @@ export async function dismissReceipt(input: {
     summary: input.reason ?? null,
   });
 
-  return dismissed;
+  return named ?? dismissed;
+}
+
+/**
+ * The vendor's name as the books have it, for naming the Drive copy.
+ *
+ * The books' name, not the one read off the receipt: the folder should agree
+ * with the ledger, and "MERALCO ELECTRIC COMPANY" on a till roll is the same
+ * party as "Meralco" in the vendor list.
+ */
+async function vendorNameFor(companyId: string, vendorId?: string | null) {
+  if (!vendorId) return null;
+  const vendor = await prisma.vendor.findFirst({
+    where: { id: vendorId, companyId },
+    select: { name: true },
+  });
+  return vendor?.name ?? null;
 }
 
 /** Back into the queue after a dismissal. */

@@ -63,9 +63,20 @@ test("a receipt is uploaded, reviewed, recorded, and found again under Accepted"
   await expect(page.locator(`img[src="/receipts/"][alt^="Receipt:"], img[alt^="Receipt:"]`).first()).toBeVisible();
 
   const amount = `${STAMP}.00`;
-  await page.locator("input[name='amount']").fill(amount);
   await page.locator("input[name='description']").fill(`E2E synced receipt ${STAMP}`);
   await page.locator("input[name='reference']").fill(`SYNC-${STAMP}`);
+  // The same multi-line coding editor every other expense screen uses.
+  await page.locator("input[name='line-0-amount']").fill(amount);
+
+  // A direct expense says what it was paid from; a bill says when it is due,
+  // and the Paid from field is gone rather than disabled.
+  await expect(page.locator("select[name='paymentAccountId']")).toBeVisible();
+  await page.locator("select[name='kind']").selectOption("BILL");
+  await expect(page.locator("select[name='paymentAccountId']")).toHaveCount(0);
+  await expect(page.locator("input[name='dueDate']")).toBeVisible();
+  await page.locator("select[name='kind']").selectOption("DIRECT");
+  await expect(page.locator("input[name='dueDate']")).toHaveCount(0);
+  await expect(page.locator("select[name='paymentAccountId']")).toBeVisible();
   // Whatever the chart offers; the point is that Record posts what is on the
   // form, not which account was picked.
   await page.getByRole("button", { name: "Record" }).click();

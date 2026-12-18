@@ -4424,3 +4424,63 @@ does not own.
 **The foreign key is ON DELETE SET NULL.** Deleting the company that held the
 Google connection must not delete the books filing through it; they fall back to
 their own connection and the row says so.
+
+## The receipt review form is the expense form
+
+**There is one expense form, and the receipt queue uses it.** It was briefly a
+second form hand-rolled beside the preview, which is how two forms that record
+the same thing start disagreeing about what a reference is for. The queue now
+renders `ExpenseForm` with everything it already does — the multi-line coding
+editor, the Class column, the running total, the keyboard handling — and passes
+what is specific to a receipt as props: values to start from, the suggestion
+banner, a Record label and the Reject control underneath.
+
+**"Record as" is the one part that had to move into the browser.** A direct
+expense has already been paid and says what it was paid from; a bill has not and
+says when it falls due. Showing both put a required *Paid from* on a form
+recording something nobody has paid — which either posts money out of an account
+it never left, or refuses to save for a reason that is not on the screen. The
+field that does not apply is **removed**, not disabled, so it is not submitted
+at all and the server sees exactly what was asked for. Everything else on the
+form stays server-rendered.
+
+**`prefill` is not `editing`.** A read receipt fills the form in, but nothing
+has posted: there is no entry to reverse and no "this will be corrected"
+warning to show. Conflating the two would have put that warning on every
+receipt.
+
+**`compact` lowers the line editor's scroll floor, not its proportions.** The
+editor wants 820px before it starts scrolling sideways, and inside the layout's
+maximum width, beside a preview, the form column is 736. The columns are
+percentages, so at 600px they are still a readable description, a picker, a
+class and a dozen characters of money — while the comfortable floor was pushing
+the Amount column off the card, which is a comfort that has stopped being one.
+
+**Reject is a filled grey.** `secondary` is a white button with a hairline
+border: fine beside a primary button that carries the eye, invisible when it is
+the only control in its corner.
+
+## The Drive copy is named after what was recorded
+
+**`YYYY-MM-DD_Vendor Name.jpg`, settled when somebody presses Record or
+Reject.** The file is filed at upload, when all that is known is what a model
+read off the picture; what it actually *was* is decided later. So the copy is
+renamed then, from the date and vendor on the form rather than the reader's
+guess, and from the vendor's name **as the books have it** — "MERALCO ELECTRIC
+COMPANY" on a till roll is the same party as "Meralco" in the vendor list, and
+the folder should agree with the ledger.
+
+**Rejecting settles the name too.** Nothing was recorded, so the best available
+date and vendor are the ones that were read; a rejected receipt is still a
+decision, and the folder should say so rather than keeping a provisional name.
+
+**Record is also the last chance to reach Drive at all.** A receipt whose
+upload-time filing failed, or whose book was connected to Google only
+afterwards, is filed on the way through rather than renamed.
+
+**A receipt with nothing to go on keeps its own filename.** `1970-01-01_Unknown`
+is a lie, and it sorts to the top of the folder.
+
+**None of this can fail a recording.** The expense is posted and the ledger is
+right whatever Google says; a rename that fails leaves the copy under its old
+name, which is the thing that matters, and the reason lands on the row.

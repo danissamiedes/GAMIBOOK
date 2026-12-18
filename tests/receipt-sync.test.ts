@@ -1,5 +1,11 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { fileReceiptToDrive, uploadReceipt } from "@/lib/receipts/service";
+import {
+  approveReceipt,
+  fileReceiptToDrive,
+  receiptDriveName,
+  uploadReceipt,
+} from "@/lib/receipts/service";
+import { money } from "@/lib/money";
 import { suggestCoding } from "@/lib/receipts/suggest";
 import { runReceiptSweep } from "@/lib/receipts/sweep";
 import { recordExpense } from "@/lib/payables/expenses";
@@ -318,6 +324,157 @@ describe("filing a receipt to the company's Drive folder", () => {
     const receipt = await queue();
 
     await expect(fileReceiptToDrive(other.company.id, receipt.id)).rejects.toThrow(/not found/i);
+  });
+});
+
+describe("what the Drive copy is called", () => {
+  const file = { filename: "IMG_4471.jpg", readDate: null, readVendorName: null };
+
+  it("is the date and the vendor, in that order", () => {
+    expect(
+      receiptDriveName({
+        ...file,
+        readDate: new Date(Date.UTC(2026, 6, 7)),
+        readVendorName: "GALA-GALA HARDWARE",
+      }),
+    ).toBe("2026-07-07_GALA-GALA HARDWARE.jpg");
+  });
+
+  it("prefers what was recorded over what was read", () => {
+    // The whole reason the file is renamed on Record: a model read the till
+    // roll, a person corrected it, and the folder should agree with the books.
+    expect(
+      receiptDriveName(
+        {
+          ...file,
+          readDate: new Date(Date.UTC(2026, 0, 1)),
+          readVendorName: "MERALCO ELECTRIC COMPANY",
+        },
+        { date: new Date(Date.UTC(2026, 11, 15)), vendorName: "Meralco" },
+      ),
+    ).toBe("2026-12-15_Meralco.jpg");
+  });
+
+  it("uses whichever half it has", () => {
+    expect(receiptDriveName({ ...file, readDate: new Date(Date.UTC(2026, 6, 7)) })).toBe(
+      "2026-07-07.jpg",
+    );
+    expect(receiptDriveName({ ...file, readVendorName: "Gala-Gala" })).toBe("Gala-Gala.jpg");
+  });
+
+  it("keeps the original name rather than inventing one", () => {
+    // `1970-01-01_Unknown.jpg` is a lie, and it sorts to the top of the folder.
+    expect(receiptDriveName(file)).toBe("IMG_4471.jpg");
+    expect(receiptDriveName({ ...file, readVendorName: "   " })).toBe("IMG_4471.jpg");
+  });
+
+  it("will not let a name become a path", () => {
+    expect(
+      receiptDriveName({ ...file, readVendorName: "A/B  Trading\\Co" }),
+    ).toBe("A-B Trading-Co.jpg");
+  });
+});
+
+describe("recording a receipt across several accounts", () => {
+  let fixture: Fixture;
+  let owner: Awaited<ReturnType<typeof makeUser>>;
+
+  beforeEach(async () => {
+    await resetDatabase();
+    resetStorage();
+    process.env.STORAGE_DRIVER = "local";
+    process.env.STORAGE_LOCAL_PATH = "./storage-test";
+    fixture = await makeCompanyWithChart("Split Co");
+    owner = await makeUser("OWNER", fixture.company.id);
+  });
+
+  afterAll(async () => {
+    await prisma.$disconnect();
+  });
+
+  async function queue() {
+    return uploadReceipt({
+      companyId: fixture.company.id,
+      userId: owner.id,
+      filename: "receipt.png",
+      mimeType: "image/png",
+      bytes: PIXEL,
+    });
+  }
+
+  it("splits one receipt over two accounts, each with its own class", async () => {
+    const cebu = await prisma.class.create({
+      data: { companyId: fixture.company.id, name: "Cebu" },
+    });
+    const receipt = await queue();
+
+    const { expense } = await approveReceipt({
+      companyId: fixture.company.id,
+      receiptId: receipt.id,
+      kind: "DIRECT",
+      date: new Date(Date.UTC(2026, 6, 7)),
+      currency: "PHP",
+      lines: [
+        { accountId: fixture.code("6100").id, amount: "300.00", description: "Cement", classId: cebu.id },
+        { accountId: fixture.code("6300").id, amount: "210.00", description: "Delivery" },
+      ],
+      description: "Hardware",
+      reference: "OS-005097",
+      paymentAccountId: fixture.code("1010").id,
+      userId: owner.id,
+      role: "OWNER",
+    });
+
+    // The total is the lines' sum, never typed beside them.
+    expect(money(expense.amount).toFixed(2)).toBe("510.00");
+    const lines = await prisma.expenseLine.findMany({
+      where: { expenseId: expense.id },
+      orderBy: { lineNumber: "asc" },
+    });
+    expect(lines).toHaveLength(2);
+    expect(lines[0]!.classId).toBe(cebu.id);
+    expect(lines[1]!.classId).toBeNull();
+
+    // And the posting carries both, classified where the line was.
+    const posted = await prisma.journalLine.findMany({
+      where: { entry: { companyId: fixture.company.id } },
+      select: { accountId: true, debit: true, credit: true, classId: true },
+    });
+    const debits = posted.filter((line) => money(line.debit).greaterThan(0));
+    expect(debits).toHaveLength(2);
+    expect(
+      debits.find((line) => line.accountId === fixture.code("6100").id)?.classId,
+    ).toBe(cebu.id);
+    // The money leaving the account belongs to no one part of the business.
+    const credit = posted.find((line) => money(line.credit).greaterThan(0))!;
+    expect(credit.accountId).toBe(fixture.code("1010").id);
+    expect(credit.classId).toBeNull();
+  });
+
+  it("records a bill from a receipt with nothing paid from anywhere", async () => {
+    const vendor = await makeVendor(fixture.company.id, "REGULAR", { name: "Gala-Gala" });
+    const receipt = await queue();
+
+    const { expense } = await approveReceipt({
+      companyId: fixture.company.id,
+      receiptId: receipt.id,
+      kind: "BILL",
+      vendorId: vendor.id,
+      date: new Date(Date.UTC(2026, 6, 7)),
+      dueDate: new Date(Date.UTC(2026, 7, 6)),
+      currency: "PHP",
+      lines: [{ accountId: fixture.code("6100").id, amount: "510.00" }],
+      description: "Hardware on account",
+      reference: "INV-77",
+      // Nothing: the form removes the field when a bill is being recorded.
+      paymentAccountId: null,
+      userId: owner.id,
+      role: "OWNER",
+    });
+
+    expect(expense.kind).toBe("BILL");
+    expect(expense.paymentAccountId).toBeNull();
+    expect(money(expense.balanceDue).toFixed(2)).toBe("510.00");
   });
 });
 

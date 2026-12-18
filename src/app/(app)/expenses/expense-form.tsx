@@ -1,5 +1,7 @@
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { isoDate, today } from "@/lib/dates";
+import { ExpenseKindFields } from "@/components/expense-kind-fields";
 import { firstCodingAccount, type AccountGroup } from "@/lib/ledger/coding-accounts";
 import { CodingLineEditor, type CodingLine } from "@/components/coding-line-editor";
 import type { ClassOption } from "@/lib/classes/classes";
@@ -39,7 +41,15 @@ export type ExpenseFormValues = {
 export function ExpenseForm({
   action,
   kind,
+  kindChoice = false,
   editing,
+  prefill,
+  hiddenFields,
+  intro,
+  after,
+  submitLabel,
+  cancelLabel = "Cancel",
+  compact = false,
   parties,
   partyLabel,
   partyRequired,
@@ -52,8 +62,33 @@ export function ExpenseForm({
   startingFrom,
 }: {
   action: (formData: FormData) => void;
+  /** Fixed when `kindChoice` is false; the starting choice when it is true. */
   kind: "DIRECT" | "BILL";
+  /**
+   * Whether the person picks between a direct expense and a bill on this
+   * form, rather than the screen having decided. True on the receipt queue,
+   * where one photograph might be either, and false on the screens that are
+   * already called "New bill" or "New expense".
+   */
+  kindChoice?: boolean;
   editing: ExpenseFormValues | null;
+  /**
+   * Values to start a *new* document from — a receipt that has been read, say.
+   * Separate from `editing` because nothing here has posted: there is no entry
+   * to reverse and no warning to show, only fields filled in ahead of someone
+   * checking them.
+   */
+  prefill?: Partial<ExpenseFormValues> | null;
+  /** Ids the surrounding screen needs back with the submission. */
+  hiddenFields?: Record<string, string>;
+  /** Shown above the fields — what was suggested and why, for instance. */
+  intro?: ReactNode;
+  /** Shown below the form. The receipt queue puts its Reject control here. */
+  after?: ReactNode;
+  submitLabel?: string;
+  cancelLabel?: string;
+  /** For a host narrower than a page of its own; see `CodingLineEditor`. */
+  compact?: boolean;
   parties: Party[];
   partyLabel: string;
   partyRequired: boolean;
@@ -88,8 +123,8 @@ export function ExpenseForm({
    * to be corrected in that currency — re-posting it in the base one would
    * change what it cost without anybody asking for that.
    */
-  const currency = editing?.currency ?? baseCurrency;
-  const fxRate = editing?.fxRate ?? "1";
+  const currency = editing?.currency ?? prefill?.currency ?? baseCurrency;
+  const fxRate = editing?.fxRate ?? prefill?.fxRate ?? "1";
   const foreign = currency !== baseCurrency;
 
   return (
@@ -100,6 +135,8 @@ export function ExpenseForm({
           to the original so the month it belongs to stays right.
         </p>
       ) : null}
+
+      {intro}
 
       {startingFrom ? (
         <p className="mb-4 text-sm text-slate-600 dark:text-slate-400">
@@ -124,7 +161,13 @@ export function ExpenseForm({
       ) : null}
 
       <form action={action} className="space-y-4">
-        <input type="hidden" name="kind" value={kind} />
+        {/* Only when the screen has already decided. With a choice on the
+            form the select carries the value, and a hidden input beside it
+            would submit two. */}
+        {kindChoice ? null : <input type="hidden" name="kind" value={kind} />}
+        {Object.entries(hiddenFields ?? {}).map(([name, value]) => (
+          <input key={name} type="hidden" name={name} value={value} />
+        ))}
         {editing ? <input type="hidden" name="expenseId" value={editing.id} /> : null}
         {startingFrom ? (
           <input type="hidden" name="inboxMessageId" value={startingFrom.messageId} />
@@ -135,21 +178,47 @@ export function ExpenseForm({
 
         {/* What and when, who, what it was, where it lands, and what it cost. */}
         <div className="grid gap-4 sm:grid-cols-2">
+          {kindChoice ? (
+            <ExpenseKindFields
+              initialKind={kind}
+              paymentAccounts={paymentAccounts}
+              defaultPaymentAccountId={editing?.paymentAccountId ?? prefill?.paymentAccountId}
+              defaultDueDate={
+                editing?.dueDate
+                  ? isoDate(editing.dueDate)
+                  : prefill?.dueDate
+                    ? isoDate(prefill.dueDate)
+                    : ""
+              }
+            />
+          ) : null}
           <Field label="Date">
-            <Input type="date" name="date" defaultValue={isoDate(editing?.date ?? today())} />
+            <Input
+              type="date"
+              name="date"
+              defaultValue={isoDate(editing?.date ?? prefill?.date ?? today())}
+            />
           </Field>
           <Field
             label="Reference"
             hint="Required — the OR, invoice or cheque number this comes from."
           >
-            <Input name="reference" required defaultValue={editing?.reference ?? ""} />
+            <Input
+              name="reference"
+              required
+              defaultValue={editing?.reference ?? prefill?.reference ?? ""}
+            />
           </Field>
 
           <Field
             label={partyLabel}
             hint={partyRequired ? "Required — this is who you owe." : undefined}
           >
-            <Select name="vendorId" defaultValue={editing?.vendorId ?? ""} required={partyRequired}>
+            <Select
+              name="vendorId"
+              defaultValue={editing?.vendorId ?? prefill?.vendorId ?? ""}
+              required={partyRequired}
+            >
               <option value="">{partyRequired ? "Select…" : "None"}</option>
               {parties.map((party) => (
                 <option key={party.id} value={party.id}>
@@ -158,7 +227,7 @@ export function ExpenseForm({
               ))}
             </Select>
           </Field>
-          {kind === "BILL" ? (
+          {kindChoice ? null : kind === "BILL" ? (
             <Field label="Due date">
               <Input
                 type="date"
@@ -187,7 +256,9 @@ export function ExpenseForm({
               <Input
                 name="description"
                 required
-                defaultValue={editing?.description ?? startingFrom?.subject ?? ""}
+                defaultValue={
+                  editing?.description ?? prefill?.description ?? startingFrom?.subject ?? ""
+                }
               />
             </Field>
           </div>
@@ -206,7 +277,8 @@ export function ExpenseForm({
               classes={classes}
               currency={currency}
               defaultAccountId={firstCodingAccount(accounts)}
-              initialLines={editing?.lines}
+              initialLines={editing?.lines ?? prefill?.lines}
+              compact={compact}
             />
             {foreign ? (
               /* Recorded in another currency before this form stopped asking.
@@ -229,7 +301,9 @@ export function ExpenseForm({
                   type="url"
                   inputMode="url"
                   placeholder="https://drive.google.com/…"
-                  defaultValue={editing?.receiptUrl ?? startingFrom?.fileUrl ?? ""}
+                  defaultValue={
+                    editing?.receiptUrl ?? prefill?.receiptUrl ?? startingFrom?.fileUrl ?? ""
+                  }
                 />
               </Field>
             </div>
@@ -237,15 +311,19 @@ export function ExpenseForm({
         </div>
 
         <div className="flex items-center gap-2 border-t border-slate-200 pt-4 dark:border-slate-800">
-          <Button type="submit">{editing ? "Save changes" : "Record it"}</Button>
+          <Button type="submit">
+            {submitLabel ?? (editing ? "Save changes" : "Record it")}
+          </Button>
           <Link
             href={cancelHref}
             className="inline-flex h-9 items-center rounded-md px-3 text-sm font-medium text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
           >
-            Cancel
+            {cancelLabel}
           </Link>
         </div>
       </form>
+
+      {after}
     </Card>
   );
 }

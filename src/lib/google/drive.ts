@@ -169,6 +169,27 @@ export async function uploadToDrive(options: {
   };
 }
 
+/**
+ * Rename a file already in Drive.
+ *
+ * A receipt is filed the moment it is uploaded, when all that is known about
+ * it is what a model read off the picture. What it actually *was* is settled
+ * later, when somebody presses Record — so the name is settled then too,
+ * rather than leaving the folder full of a reader's guesses.
+ */
+export async function renameInDrive(options: {
+  companyId: string;
+  fileId: string;
+  name: string;
+}): Promise<void> {
+  const token = await googleAccessToken(await driveTokenCompanyId(options.companyId));
+  await driveFetch(token, `${FILES_ENDPOINT}/${options.fileId}?fields=id`, {
+    method: "PATCH",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ name: options.name }),
+  });
+}
+
 /** Whether the deployment can talk to Google at all. */
 export function driveConfigured(): boolean {
   return Boolean(process.env.AUTH_GOOGLE_ID && process.env.AUTH_GOOGLE_SECRET);

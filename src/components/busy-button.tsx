@@ -57,7 +57,7 @@ export function Button({
   disabled,
   ...props
 }: ComponentProps<"button"> & {
-  variant?: "primary" | "secondary" | "danger" | "ghost";
+  variant?: "primary" | "secondary" | "muted" | "danger" | "ghost";
 }) {
   const form = useFormStatus();
   const link = useLinkStatus();
@@ -94,6 +94,11 @@ export function Button({
     secondary:
       "border border-slate-300 bg-white text-slate-900 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800",
     danger: "bg-red-600 text-white hover:bg-red-700",
+    // A filled grey. `secondary` is a white button with a hairline border,
+    // which disappears on a white card — fine beside a primary button that
+    // carries the eye, not fine when it is the only control in its corner.
+    muted:
+      "bg-slate-200 text-slate-900 hover:bg-slate-300 dark:bg-slate-700 dark:text-slate-100 dark:hover:bg-slate-600",
     ghost:
       "text-slate-600 hover:bg-brand-50 hover:text-brand-700 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-brand-400",
   }[variant];

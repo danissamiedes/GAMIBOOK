@@ -4213,3 +4213,21 @@ ordering a laptop is an asset; ordering a dividend is not a thing.
 **`groupAccounts` exists for exactly that.** `codingAccounts` queries and
 groups; `groupAccounts` groups a list somebody has already narrowed. One
 labelling and one order, so no screen invents its own.
+
+## An invoice's actions sit where a bill's do
+
+**The Actions card is gone.** Edit and Void are a row under the heading now,
+on the right, exactly as the expense page has them — back link and payee on
+the left, the two things you do to the document on the right. A panel in the
+bottom-right corner put them below the fold on a long invoice and in a
+different place on every screen.
+
+**Void asks on the page, not in a sidebar.** It was a date box and a red
+button sitting permanently in the corner, which is a destructive action
+always one click away. It is a link now, the same `?void=1` an expense uses,
+and the confirmation says what the reversal will do and what it will not
+touch before offering the date.
+
+**A draft keeps its two answers in the same row.** Issue and Discard are what
+a draft is for, so they lead it; Edit follows. Delete stays a link at the end
+where it is allowed at all, because it is the only door it has.

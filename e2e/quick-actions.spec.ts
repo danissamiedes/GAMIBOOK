@@ -115,7 +115,7 @@ test("a sales receipt typed in by hand is issued and paid the same day", async (
 
   // And a recorded receipt can be corrected, the way a bill can. The payment
   // on it does not stand in the way: it comes off and goes back on.
-  await page.getByRole("link", { name: "Edit receipt" }).click();
+  await page.getByRole("link", { name: "Edit", exact: true }).click();
   await expect(page).toHaveURL(/\/sales-receipts\/[a-z0-9]+\/edit/);
   // Seeded with what is on the receipt, both lines of it.
   await expect(page.locator('input[name="line-0-description"]')).toHaveValue(

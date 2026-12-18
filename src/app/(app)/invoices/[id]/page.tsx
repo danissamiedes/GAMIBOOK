@@ -27,7 +27,13 @@ export default async function InvoicePage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ error?: string; delete?: string; receipt?: string; corrected?: string }>;
+  searchParams: Promise<{
+    error?: string;
+    delete?: string;
+    void?: string;
+    receipt?: string;
+    corrected?: string;
+  }>;
 }) {
   const scope = await sectionScope("SALES");
   const { id } = await params;
@@ -264,6 +270,15 @@ export default async function InvoicePage({
   const isDraft = invoice.status === "DRAFT";
   const isOpen = invoice.status === "ISSUED" || invoice.status === "PARTIALLY_PAID";
   const foreign = invoice.currency !== company.baseCurrency;
+  // A receipt is an invoice, but it was recorded somewhere else and that is
+  // where somebody came from, so that is where "all of them" goes back to.
+  const receipt = invoice.isSalesReceipt;
+  const listHref = receipt ? "/sales-receipts" : "/invoices";
+  const editHref = receipt
+    ? `/sales-receipts/${invoice.id}/edit`
+    : `/invoices/${invoice.id}/edit`;
+  const voidable = invoice.status !== "VOID" && !isDraft;
+  const confirmingVoid = voidable && params_.void === "1";
 
   return (
     <>
@@ -275,6 +290,53 @@ export default async function InvoicePage({
           .replace("_", " ")
           .toLowerCase()}`}
       />
+
+      <div className="mb-4 flex flex-wrap gap-2">
+        <Link href={listHref}>
+          <Button variant="ghost">{receipt ? "All sales receipts" : "All invoices"}</Button>
+        </Link>
+        <Link href={`/customers/${invoice.customerId}`}>
+          <Button variant="ghost">{invoice.customer.name}</Button>
+        </Link>
+        {/* Offered whenever the document is not void, the way a bill's is. A
+            payment on it does not hide the button: the edit screen says what
+            has to happen first, where a button that silently is not there
+            says nothing at all. */}
+        {isDraft ? (
+          // A draft's two answers — post it, or throw it away — sit with the
+          // rest rather than in a panel of their own.
+          <>
+            <form action={issue} className="ml-auto">
+              <Button type="submit">Issue invoice</Button>
+            </form>
+            <form action={discard}>
+              <Button type="submit" variant="secondary">
+                Discard draft
+              </Button>
+            </form>
+          </>
+        ) : null}
+        {invoice.status !== "VOID" ? (
+          <Link href={editHref} className={isDraft ? undefined : "ml-auto"}>
+            <Button variant="secondary">Edit</Button>
+          </Link>
+        ) : null}
+        {voidable ? (
+          <Link href={`/invoices/${invoice.id}?void=1`}>
+            <Button variant="secondary">Void</Button>
+          </Link>
+        ) : null}
+        {deleteRefusal === null && !isDraft ? (
+          // A link, not a submit: deleting is irreversible, so it takes a
+          // second screen saying what will go.
+          <Link
+            href={`/invoices/${id}?delete=1`}
+            className="inline-flex h-9 items-center rounded-md px-3 text-sm font-medium text-red-700 hover:bg-red-50 dark:text-red-300 dark:hover:bg-red-950"
+          >
+            Delete permanently
+          </Link>
+        ) : null}
+      </div>
 
       {error ? <Alert tone="error">{error}</Alert> : null}
       {params_.receipt ? (
@@ -316,6 +378,37 @@ export default async function InvoicePage({
           </div>
         </Card>
       ) : null}
+      {confirmingVoid ? (
+        <Card className="mb-4">
+          <h2 className="mb-2 text-sm font-semibold text-amber-800 dark:text-amber-300">
+            Void this {receipt ? "receipt" : "invoice"}?
+          </h2>
+          <p className="mb-3 text-sm text-slate-600 dark:text-slate-300">
+            {formatMoney(invoice.total.toFixed(2), invoice.currency)} — {invoice.customer.name}.
+            The document stays exactly as it is and a reversing entry is posted against it, so the
+            accounts read as though it had never been issued. Nothing is deleted, the number stays
+            used, and the reversal shows in the journal.
+          </p>
+          <form action={makeVoid} className="flex flex-wrap items-end gap-3">
+            <Field
+              label="Void date"
+              hint="Dated to the document, so the month it was in nets to nothing."
+            >
+              <Input type="date" name="date" defaultValue={isoDate(invoice.issueDate)} />
+            </Field>
+            <Button variant="danger" type="submit">
+              Void it
+            </Button>
+            <Link
+              href={`/invoices/${invoice.id}`}
+              className="inline-flex h-9 items-center rounded-md px-3 text-sm font-medium text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+            >
+              Cancel
+            </Link>
+          </form>
+        </Card>
+      ) : null}
+
       {isDraft ? (
         <Alert tone="warning">
           This is a draft. Nothing has posted to the ledger and it has no number yet — issuing does
@@ -481,64 +574,6 @@ export default async function InvoicePage({
                 {isDraft ? " Emailing a draft posts nothing." : ""}
                 {dryRun() ? " Dry run is on — nothing actually leaves this machine." : ""}
               </p>
-            </div>
-          </Card>
-
-          <Card>
-            <h2 className="mb-3 text-sm font-semibold">Actions</h2>
-            <div className="space-y-3">
-              {/* Offered whenever the document is not void, the way a bill's
-                  is. A payment on it does not hide the button: the edit
-                  screen says what has to happen first, where a button that
-                  silently is not there says nothing at all. A receipt is
-                  corrected on its own screen, because undoing it means
-                  undoing the payment with it. */}
-              {invoice.status !== "VOID" ? (
-                <Link
-                  href={
-                    invoice.isSalesReceipt
-                      ? `/sales-receipts/${invoice.id}/edit`
-                      : `/invoices/${invoice.id}/edit`
-                  }
-                  className="flex h-9 w-full items-center justify-center rounded-md border border-slate-300 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
-                >
-                  {invoice.isSalesReceipt ? "Edit receipt" : "Edit invoice"}
-                </Link>
-              ) : null}
-              {isDraft ? (
-                <>
-                  <form action={issue}>
-                    <Button type="submit" className="w-full">
-                      Issue invoice
-                    </Button>
-                  </form>
-                  <form action={discard}>
-                    <Button type="submit" variant="secondary" className="w-full">
-                      Discard draft
-                    </Button>
-                  </form>
-                </>
-              ) : null}
-              {invoice.status !== "VOID" && !isDraft ? (
-                <form action={makeVoid} className="space-y-2">
-                  <Field label="Void date">
-                    <Input type="date" name="date" defaultValue={isoDate(today())} />
-                  </Field>
-                  <Button type="submit" variant="danger" className="w-full">
-                    Void invoice
-                  </Button>
-                </form>
-              ) : null}
-              {deleteRefusal === null && !isDraft ? (
-                // A link, not a submit: deleting is irreversible, so it takes
-                // a second screen saying what will go.
-                <Link
-                  href={`/invoices/${id}?delete=1`}
-                  className="flex h-9 w-full items-center justify-center rounded-md text-sm font-medium text-red-700 hover:bg-red-50 dark:text-red-300 dark:hover:bg-red-950"
-                >
-                  Delete permanently
-                </Link>
-              ) : null}
             </div>
           </Card>
 

@@ -334,16 +334,35 @@ describe("where the money went", () => {
     expect(validation.errorCount).toBe(0);
   });
 
-  it("will not credit a sale to an account that is not income", async () => {
-    // The mirror of the above, and the reason each column is matched against
-    // its own shortlist: "Cash on Hand" is a real account and a nonsense
-    // answer to what was sold.
+  it("takes a line coded outside income, the way the form does", async () => {
+    // A deposit taken is owed back rather than earned (SPEC §8.3). The sheet
+    // may say so, because the receipt form lets somebody say so, and a sheet
+    // that refused what the form accepts would be two rules for one document.
     const validation = await validateSalesReceiptRows({
       companyId: fixture.company.id,
       rows: (
         await readSalesReceiptSheet({
           bytes: await workbook([
-            ["7/5/2025", "OR-1", "WALK-IN", "Cement", "1000.00", "Cash on Hand", "", ""],
+            ["7/5/2025", "OR-1", "WALK-IN", "Locker deposit", "1000.00", "Accrued Liabilities", "", ""],
+          ]),
+          fileName: "x.xlsx",
+        })
+      ).rows,
+    });
+
+    expect(validation.rows[0].issues).toHaveLength(0);
+    expect(validation.rows[0].planned?.accountId).toBe(fixture.code("2300").id);
+  });
+
+  it("still keeps the control accounts out of reach", async () => {
+    // A/R and A/P are the aging reports (SPEC §4.2): every movement in them
+    // has to come from the document that caused it, so no line may name one.
+    const validation = await validateSalesReceiptRows({
+      companyId: fixture.company.id,
+      rows: (
+        await readSalesReceiptSheet({
+          bytes: await workbook([
+            ["7/5/2025", "OR-1", "WALK-IN", "Cement", "1000.00", "Accounts Receivable", "", ""],
           ]),
           fileName: "x.xlsx",
         })
@@ -352,7 +371,7 @@ describe("where the money went", () => {
 
     expect(validation.rows[0].planned).toBeNull();
     expect(validation.rows[0].issues[0]).toMatchObject({ code: "unmappedAccount" });
-    expect(validation.rows[0].issues[0].message).toMatch(/no income account matches/i);
+    expect(validation.rows[0].issues[0].message).toMatch(/no account matches/i);
   });
 
   it("remembers the deposit mapping too", async () => {

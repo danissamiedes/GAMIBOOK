@@ -53,6 +53,18 @@ const CONTROL_ACCOUNTS: string[] = [
   SYSTEM_ACCOUNTS.ACCOUNTS_PAYABLE,
 ];
 
+/**
+ * Whether a document may be coded to this account at all.
+ *
+ * The one rule behind every picker in the app, exported so the spreadsheet
+ * import can apply it too: a sheet and a form must agree about what a line is
+ * allowed to say, or a receipt refuses on upload what it would have accepted
+ * typed in.
+ */
+export function isCodeable(account: { systemKey?: string | null }): boolean {
+  return !account.systemKey || !CONTROL_ACCOUNTS.includes(account.systemKey);
+}
+
 export async function codingAccounts(
   companyId: string,
   /** What is being coded. A sale leads with income, a purchase with expenses. */
@@ -67,13 +79,28 @@ export async function codingAccounts(
   // drops every row whose systemKey is null, which is almost all of them.
   const named = await withParentNames(
     companyId,
-    rows.filter((row) => !row.systemKey || !CONTROL_ACCOUNTS.includes(row.systemKey)),
+    rows.filter(isCodeable),
   );
 
+  return groupAccounts(named, kind);
+}
+
+/**
+ * The same grouping for a list somebody else has already narrowed.
+ *
+ * A purchase order covers expenses and assets and nothing else, deliberately
+ * — ordering fuel is one, ordering a laptop is the other, and ordering a
+ * dividend is not a thing. Those screens still want the headings, so they
+ * group what they have rather than taking the whole chart.
+ */
+export function groupAccounts(
+  accounts: (AccountChoice & { type: AccountType })[],
+  kind: "PURCHASE" | "SALE" = "PURCHASE",
+): AccountGroup[] {
   return ORDERS[kind]
     .map((type) => ({
       label: LABELS[type],
-      accounts: named
+      accounts: accounts
         .filter((account) => account.type === type)
         .map(({ id, code, name }) => ({ id, code, name })),
     }))

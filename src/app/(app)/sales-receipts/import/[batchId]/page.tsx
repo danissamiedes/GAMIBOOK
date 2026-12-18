@@ -14,6 +14,7 @@ import { formatAccountingDate } from "@/lib/dates";
 import { withParentNames } from "@/lib/ledger/account-tree";
 import { Alert, Button, Card, DataTable, PageHeader } from "@/components/ui";
 import { CommitPanel } from "./commit-panel";
+import { groupAccounts, isCodeable } from "@/lib/ledger/coding-accounts";
 
 export const metadata = { title: pageTitle("Check import") };
 
@@ -56,7 +57,15 @@ export default async function SalesReceiptImportPreviewPage({
     prisma.account.findMany({
       where: { companyId: scope.companyId, isActive: true },
       orderBy: { code: "asc" },
-      select: { parentId: true, id: true, code: true, name: true, type: true, subtype: true },
+      select: {
+        parentId: true,
+        id: true,
+        code: true,
+        name: true,
+        type: true,
+        subtype: true,
+        systemKey: true,
+      },
     }).then((rows) => withParentNames(scope.companyId, rows)),
   ]);
 
@@ -70,10 +79,12 @@ export default async function SalesReceiptImportPreviewPage({
   });
 
   // What the sale is credited to, and where the money landed, are different
-  // questions, so the two lists are different. An invoice line only accepts an
-  // income account, and money only arrives in cash or undeposited funds —
-  // which is what the manual "Receive payment" screen offers too.
-  const codeable = accounts.filter((account) => account.type === "INCOME");
+  // questions, so the two lists are different. A line takes anything in the
+  // chart bar the control accounts — the same offer the receipt form makes,
+  // because most lines are a sale but a deposit taken is a liability — while
+  // money only arrives in cash or undeposited funds, which is what the manual
+  // "Receive payment" screen offers too.
+  const codeable = groupAccounts(accounts.filter(isCodeable), "SALE");
   const depositAccounts = accounts.filter(
     (account) => account.subtype === "CASH" || account.subtype === "UNDEPOSITED_FUNDS",
   );
@@ -128,7 +139,7 @@ export default async function SalesReceiptImportPreviewPage({
 
       {!committed && codeable.length === 0 ? (
         <Alert tone="error">
-          This book has no income accounts, so there is nothing to credit these sales to. Add one
+          This book has no accounts to credit these sales to. Add one
           on <Link className="underline" href="/accounts">Chart of accounts</Link> first.
         </Alert>
       ) : null}
@@ -172,11 +183,7 @@ export default async function SalesReceiptImportPreviewPage({
               rowCount: entry.rowCount,
               accountId: entry.accountId,
             }))}
-            accounts={codeable.map((account) => ({
-              id: account.id,
-              code: account.code,
-              name: account.name,
-            }))}
+            accounts={codeable}
             depositAccounts={depositAccounts.map((account) => ({
               id: account.id,
               code: account.code,

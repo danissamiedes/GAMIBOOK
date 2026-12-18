@@ -8,9 +8,9 @@ import { issueInvoice, computeLine } from "@/lib/invoices/service";
 import { parseMoney } from "@/lib/money";
 import { isoDate, parseAccountingDate, today } from "@/lib/dates";
 import { PostingError } from "@/lib/errors";
-import { withParentNames } from "@/lib/ledger/account-tree";
 import { DocumentLineEditor } from "@/components/document-line-editor";
 import { Alert, Button, Card, EmptyState, Field, Input, PageHeader, Select } from "@/components/ui";
+import { codingAccounts, firstCodingAccount } from "@/lib/ledger/coding-accounts";
 
 export const metadata = { title: pageTitle("New invoice") };
 
@@ -25,10 +25,7 @@ export default async function NewInvoicePage({
   const company = await prisma.company.findFirstOrThrow({ where: { id: scope.companyId } });
   const [customers, incomeAccounts, items] = await Promise.all([
     prisma.customer.findMany({ where: { ...scope.where, isActive: true }, orderBy: { name: "asc" } }),
-    prisma.account.findMany({
-      where: { ...scope.where, isActive: true, type: "INCOME" },
-      orderBy: { code: "asc" },
-    }).then((rows) => withParentNames(scope.companyId, rows)),
+    codingAccounts(scope.companyId, "SALE"),
     prisma.item.findMany({ where: { ...scope.where, isActive: true }, orderBy: { name: "asc" } }),
   ]);
 
@@ -179,11 +176,7 @@ export default async function NewInvoicePage({
           </Field>
 
           <DocumentLineEditor
-            accounts={incomeAccounts.map((account) => ({
-              id: account.id,
-              code: account.code,
-              name: account.name,
-            }))}
+            accounts={incomeAccounts}
             items={items.map((item) => ({
               id: item.id,
               name: item.name,
@@ -192,7 +185,7 @@ export default async function NewInvoicePage({
             }))}
             accountLabel="Income account"
             currency={defaultCustomer.defaultCurrency}
-            defaultAccountId={incomeAccounts[0]?.id}
+            defaultAccountId={firstCodingAccount(incomeAccounts)}
           />
 
           <Field label="Memo">

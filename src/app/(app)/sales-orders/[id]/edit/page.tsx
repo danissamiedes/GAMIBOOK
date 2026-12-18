@@ -9,9 +9,9 @@ import { parseMoney } from "@/lib/money";
 import { isoDate, parseAccountingDate } from "@/lib/dates";
 import { PostingError } from "@/lib/errors";
 import { failTo } from "@/lib/fail";
-import { withParentNames } from "@/lib/ledger/account-tree";
 import { DocumentLineEditor } from "@/components/document-line-editor";
 import { Alert, Button, Card, Field, Input, PageHeader, Select } from "@/components/ui";
+import { codingAccounts, firstCodingAccount } from "@/lib/ledger/coding-accounts";
 
 export const metadata = { title: pageTitle("Edit sales order") };
 
@@ -38,10 +38,7 @@ export default async function EditSalesOrderPage({
       include: { lines: { orderBy: { lineNumber: "asc" } } },
     }),
     prisma.customer.findMany({ where: { ...scope.where, isActive: true }, orderBy: { name: "asc" } }),
-    prisma.account.findMany({
-      where: { ...scope.where, isActive: true, type: "INCOME" },
-      orderBy: { code: "asc" },
-    }).then((rows) => withParentNames(scope.companyId, rows)),
+    codingAccounts(scope.companyId, "SALE"),
     prisma.item.findMany({ where: { ...scope.where, isActive: true }, orderBy: { name: "asc" } }),
   ]);
 
@@ -170,11 +167,7 @@ export default async function EditSalesOrderPage({
           </Field>
 
           <DocumentLineEditor
-            accounts={incomeAccounts.map((account) => ({
-              id: account.id,
-              code: account.code,
-              name: account.name,
-            }))}
+            accounts={incomeAccounts}
             items={items.map((item) => ({
               id: item.id,
               name: item.name,
@@ -183,7 +176,7 @@ export default async function EditSalesOrderPage({
             }))}
             accountLabel="Income account"
             currency={order.currency}
-            defaultAccountId={incomeAccounts[0]?.id}
+            defaultAccountId={firstCodingAccount(incomeAccounts)}
             initialLines={order.lines.map((line) => ({
               itemId: line.itemId ?? "",
               description: line.description,

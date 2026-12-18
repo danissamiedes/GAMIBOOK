@@ -10,6 +10,7 @@ import { PostingError } from "@/lib/errors";
 import { withParentNames } from "@/lib/ledger/account-tree";
 import { DocumentLineEditor } from "@/components/document-line-editor";
 import { Alert, Button, Card, EmptyState, Field, Input, PageHeader, Select } from "@/components/ui";
+import { groupAccounts } from "@/lib/ledger/coding-accounts";
 
 export const metadata = { title: pageTitle("New purchase order") };
 
@@ -192,11 +193,7 @@ export default async function NewPurchaseOrderPage({
           </Field>
 
           <DocumentLineEditor
-            accounts={accounts.map((account) => ({
-              id: account.id,
-              code: account.code,
-              name: account.name,
-            }))}
+            accounts={groupAccounts(accounts, "PURCHASE")}
             accountLabel="Code to"
             currency={chosen.defaultCurrency}
             defaultAccountId={vendorDefault ?? firstExpense?.id}

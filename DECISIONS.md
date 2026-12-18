@@ -4187,3 +4187,29 @@ and the currency are all proved before the first reversal, because a
 correction that fails halfway would leave the sale posted and the cash
 reversed. If the second half fails anyway, the error says which — sitting
 unpaid either way, but for different reasons.
+
+## The sales side offers the whole chart too
+
+**Five screens, not two.** The invoice form was the one asked about, but a
+sales order becomes an invoice, a recurring template produces one, and the
+receipt importer writes one — so widening the invoice alone would have left
+four screens refusing what the fifth accepts. All five now call
+`codingAccounts(companyId, "SALE")`: the whole chart bar the control
+accounts, income first.
+
+**The importer agreed with the form or it was a second rule.** The sheet's
+ACCOUNT column matched income accounts only, so a receipt typed in could take
+a deposit line and the same receipt uploaded could not. `isCodeable` is now
+the one rule both go by, and the downloadable template lists what the import
+will actually accept. A/R and A/P stay out of reach of both: their balances
+are the aging reports, and every movement in them has to come from the
+document that caused it.
+
+**The purchase side was grouped, not widened.** `DocumentLineEditor` takes
+groups now, so work orders and purchase orders show the Expenses/Assets
+headings — but their list is unchanged. Ordering fuel is an expense and
+ordering a laptop is an asset; ordering a dividend is not a thing.
+
+**`groupAccounts` exists for exactly that.** `codingAccounts` queries and
+groups; `groupAccounts` groups a list somebody has already narrowed. One
+labelling and one order, so no screen invents its own.

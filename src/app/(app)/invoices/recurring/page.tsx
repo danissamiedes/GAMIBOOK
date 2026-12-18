@@ -15,8 +15,8 @@ import {
 import { money, parseMoney } from "@/lib/money";
 import { formatAccountingDate, isoDate, parseAccountingDate, today } from "@/lib/dates";
 import { formatMoney } from "@/lib/currency";
-import { withParentNames } from "@/lib/ledger/account-tree";
 import { DocumentLineEditor } from "@/components/document-line-editor";
+import { codingAccounts } from "@/lib/ledger/coding-accounts";
 import {
   Alert,
   Button,
@@ -76,10 +76,7 @@ export default async function RecurringInvoicesPage({
         where: { ...scope.where, isActive: true },
         orderBy: { name: "asc" },
       }),
-      prisma.account.findMany({
-        where: { ...scope.where, isActive: true, type: "INCOME" },
-        orderBy: { code: "asc" },
-      }).then((rows) => withParentNames(scope.companyId, rows)),
+      codingAccounts(scope.companyId, "SALE"),
       upcomingOccurrences({
         companyId: scope.companyId,
         from: today(),
@@ -523,12 +520,8 @@ export default async function RecurringInvoicesPage({
                   Lines
                 </p>
                 <DocumentLineEditor
-                  accounts={accounts.map((account) => ({
-                    id: account.id,
-                    code: account.code,
-                    name: account.name,
-                  }))}
-                  accountLabel="Income account"
+                  accounts={accounts}
+                  accountLabel="Account"
                   currency={company.baseCurrency}
                 />
               </div>

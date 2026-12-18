@@ -15,6 +15,7 @@ import {
 import { hashFile, parseSheetAmount } from "./expenses";
 import { readWorkbook } from "./parse";
 import { parseSheetDate } from "./validate";
+import { isCodeable } from "@/lib/ledger/coding-accounts";
 
 /**
  * Importing a month of sales receipts from a spreadsheet (SPEC §8.3).
@@ -227,6 +228,8 @@ export async function validateSalesReceiptRows(options: {
         name: true,
         type: true,
         subtype: true,
+        // Read so the control accounts can be kept out of the ACCOUNT column.
+        systemKey: true,
         importAliases: true,
       },
     }),
@@ -241,9 +244,16 @@ export async function validateSalesReceiptRows(options: {
   /**
    * Look a word up among only the accounts that can answer the question.
    *
-   * Matching against the whole chart would let the ACCOUNT column name a bank
-   * account and credit the sale to it — a posting that balances and is
-   * nonsense. Each column gets its own index, built from its own shortlist.
+   * The two columns ask different questions and get different shortlists.
+   * DEPOSITED TO means an account money can sit in, so it is matched against
+   * those alone — a sheet naming an income account there would be a posting
+   * that balances and is nonsense.
+   *
+   * ACCOUNT is the whole chart bar the control accounts, which is what the
+   * form offers: most lines are a sale, but a deposit taken is a liability
+   * and a recharged cost is not income either. A/R and A/P stay out of reach
+   * because their balances are the aging reports (SPEC §4.2) and every
+   * movement in them has to come from the document that caused it.
    */
   const indexOf = (eligible: AccountRow[]) => {
     const byId = new Map(eligible.map((account) => [account.id, account]));
@@ -260,7 +270,7 @@ export async function validateSalesReceiptRows(options: {
     };
   };
 
-  const findIncome = indexOf(accounts.filter((account) => account.type === "INCOME"));
+  const findCoding = indexOf(accounts.filter(isCodeable));
   const findDeposit = indexOf(
     accounts.filter(
       (account) => account.subtype === "CASH" || account.subtype === "UNDEPOSITED_FUNDS",
@@ -359,11 +369,11 @@ export async function validateSalesReceiptRows(options: {
     if (!category) {
       issues.push({ column: "account", message: "No account", severity: "error" });
     } else {
-      account = findIncome(category, options.accountMap);
+      account = findCoding(category, options.accountMap);
       if (!account) {
         issues.push({
           column: "account",
-          message: `No income account matches "${category}" — choose one above`,
+          message: `No account matches "${category}" — choose one above`,
           severity: "error",
           code: "unmappedAccount",
         });

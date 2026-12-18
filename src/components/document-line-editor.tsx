@@ -1,11 +1,11 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { AccountOptions } from "@/components/account-options";
 import { Button, Input, Select } from "@/components/ui";
 import { LINE_GRID_HINT, useLineGrid } from "@/components/line-grid";
 import { RowGrip } from "@/components/row-grip";
-
-type AccountOption = { id: string; code: string; name: string };
+import type { AccountGroup } from "@/lib/ledger/coding-accounts";
 type ItemOption = {
   id: string;
   name: string;
@@ -35,7 +35,8 @@ export function DocumentLineEditor({
   defaultAccountId,
   initialLines,
 }: {
-  accounts: AccountOption[];
+  /** The accounts on offer, grouped by where they sit in the chart. */
+  accounts: AccountGroup[];
   items?: ItemOption[];
   accountLabel?: string;
   currency: string;
@@ -184,11 +185,7 @@ export function DocumentLineEditor({
                     required
                   >
                     <option value="">Select…</option>
-                    {accounts.map((account) => (
-                      <option key={account.id} value={account.id}>
-                        {account.code} — {account.name}
-                      </option>
-                    ))}
+                    <AccountOptions groups={accounts} />
                   </Select>
                 </td>
                 <td className="py-1 text-right whitespace-nowrap">

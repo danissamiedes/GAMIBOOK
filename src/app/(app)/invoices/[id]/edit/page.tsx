@@ -9,9 +9,9 @@ import { parseMoney } from "@/lib/money";
 import { isoDate, parseAccountingDate } from "@/lib/dates";
 import { PostingError } from "@/lib/errors";
 import { failTo } from "@/lib/fail";
-import { withParentNames } from "@/lib/ledger/account-tree";
 import { DocumentLineEditor } from "@/components/document-line-editor";
 import { Alert, Button, Card, Field, Input, PageHeader, Select } from "@/components/ui";
+import { codingAccounts, firstCodingAccount } from "@/lib/ledger/coding-accounts";
 
 export const metadata = { title: pageTitle("Edit invoice") };
 
@@ -41,10 +41,7 @@ export default async function EditInvoicePage({
       },
     }),
     prisma.customer.findMany({ where: { ...scope.where, isActive: true }, orderBy: { name: "asc" } }),
-    prisma.account.findMany({
-      where: { ...scope.where, isActive: true, type: "INCOME" },
-      orderBy: { code: "asc" },
-    }).then((rows) => withParentNames(scope.companyId, rows)),
+    codingAccounts(scope.companyId, "SALE"),
     prisma.item.findMany({ where: { ...scope.where, isActive: true }, orderBy: { name: "asc" } }),
   ]);
 
@@ -195,11 +192,7 @@ export default async function EditInvoicePage({
           </Field>
 
           <DocumentLineEditor
-            accounts={incomeAccounts.map((account) => ({
-              id: account.id,
-              code: account.code,
-              name: account.name,
-            }))}
+            accounts={incomeAccounts}
             items={items.map((item) => ({
               id: item.id,
               name: item.name,
@@ -208,7 +201,7 @@ export default async function EditInvoicePage({
             }))}
             accountLabel="Income account"
             currency={invoice.currency}
-            defaultAccountId={incomeAccounts[0]?.id}
+            defaultAccountId={firstCodingAccount(incomeAccounts)}
             initialLines={invoice.lines.map((line) => ({
               itemId: line.itemId ?? "",
               description: line.description,

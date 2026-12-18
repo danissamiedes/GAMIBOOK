@@ -3,6 +3,8 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Alert, Button, Field, Select } from "@/components/ui";
+import { AccountOptions } from "@/components/account-options";
+import type { AccountGroup } from "@/lib/ledger/coding-accounts";
 
 type AccountOption = { id: string; code: string; name: string };
 type Category = {
@@ -91,8 +93,8 @@ export function CommitPanel({
 }: {
   batchId: string;
   categories: Category[];
-  /** Income accounts: what a sale can be credited to. */
-  accounts: AccountOption[];
+  /** What a sale can be credited to, grouped by where it sits in the chart. */
+  accounts: AccountGroup[];
   /** Cash and undeposited funds: where the money can have landed. */
   depositAccounts: AccountOption[];
   /** The sheet's own DEPOSITED TO words, where it has that column. */
@@ -297,11 +299,7 @@ export function CommitPanel({
                 }
               >
                 <option value="">Select an account…</option>
-                {accounts.map((account) => (
-                  <option key={account.id} value={account.id}>
-                    {account.code} — {account.name}
-                  </option>
-                ))}
+                <AccountOptions groups={accounts} />
               </Select>
             </Field>
           ))}
@@ -465,7 +463,7 @@ export function CommitPanel({
         {!ready && !running ? (
           <span className="text-xs text-slate-500">
             {accounts.length === 0
-              ? "This book has no income accounts to credit these sales to."
+              ? "This book has no accounts to credit these sales to."
               : unmapped.length > 0
                 ? `Map ${unmapped.length} more categor${unmapped.length === 1 ? "y" : "ies"} first.`
                 : unmappedDeposits.length > 0

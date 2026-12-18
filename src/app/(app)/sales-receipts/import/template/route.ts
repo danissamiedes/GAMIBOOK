@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/db";
 import { sectionScope } from "@/lib/session-scope";
 import { buildSalesReceiptTemplateWorkbook } from "@/lib/imports/sales-receipts";
+import { codingAccounts } from "@/lib/ledger/coding-accounts";
 
 /** The downloadable template, carrying this company's own names and codes. */
 export async function GET() {
@@ -12,11 +13,12 @@ export async function GET() {
       select: { name: true },
       orderBy: { name: "asc" },
     }),
-    prisma.account.findMany({
-      where: { ...scope.where, isActive: true, type: "INCOME" },
-      select: { code: true, name: true },
-      orderBy: { code: "asc" },
-    }),
+    // The whole chart bar the control accounts, which is what the form
+    // offers and what the import now accepts. A template that listed income
+    // accounts only would be telling people a receipt cannot take a deposit.
+    codingAccounts(scope.companyId, "SALE").then((groups) =>
+      groups.flatMap((group) => group.accounts.map(({ code, name }) => ({ code, name }))),
+    ),
     prisma.account.findMany({
       where: {
         ...scope.where,

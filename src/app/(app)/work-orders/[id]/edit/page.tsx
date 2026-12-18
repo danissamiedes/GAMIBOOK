@@ -12,6 +12,7 @@ import { failTo } from "@/lib/fail";
 import { withParentNames } from "@/lib/ledger/account-tree";
 import { DocumentLineEditor } from "@/components/document-line-editor";
 import { Alert, Button, Card, Field, Input, PageHeader, Select } from "@/components/ui";
+import { groupAccounts } from "@/lib/ledger/coding-accounts";
 
 export const metadata = { title: pageTitle("Edit work order") };
 
@@ -193,11 +194,7 @@ export default async function EditWorkOrderPage({
           </Field>
 
           <DocumentLineEditor
-            accounts={accounts.map((account) => ({
-              id: account.id,
-              code: account.code,
-              name: account.name,
-            }))}
+            accounts={groupAccounts(accounts, "PURCHASE")}
             accountLabel="Account"
             currency={workOrder.currency}
             defaultAccountId={accounts[0]?.id}

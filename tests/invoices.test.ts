@@ -38,6 +38,36 @@ describe("invoices in base currency", () => {
       ],
     });
 
+  it("credits whatever the line is coded to, not only income", async () => {
+    // The sales screens offer the whole chart bar the control accounts: an
+    // invoice for a deposit taken is owed back rather than earned, and coding
+    // it to income overstates the month and leaves nothing on the balance
+    // sheet to return.
+    const invoice = await makeDraftInvoice({
+      companyId: fixture.company.id,
+      customerId: customer.id,
+      currency: "PHP",
+      lines: [
+        { description: "Consulting", quantity: "1", rate: "5000.00", incomeAccountId: fixture.code("4000").id },
+        { description: "Refundable deposit", quantity: "1", rate: "2000.00", incomeAccountId: fixture.code("2300").id },
+      ],
+    });
+
+    const { entry } = await issueInvoice({
+      companyId: fixture.company.id,
+      invoiceId: invoice.id,
+    });
+
+    const ar = entry.lines.find(
+      (line) => line.accountId === fixture.system(SYSTEM_ACCOUNTS.ACCOUNTS_RECEIVABLE).id,
+    );
+    expect(ar?.debit.toFixed(2)).toBe("7000.00");
+    const income = entry.lines.find((line) => line.accountId === fixture.code("4000").id);
+    expect(income?.credit.toFixed(2)).toBe("5000.00");
+    const liability = entry.lines.find((line) => line.accountId === fixture.code("2300").id);
+    expect(liability?.credit.toFixed(2)).toBe("2000.00");
+  });
+
   it("posts DR A/R and CR income when issued, and only then", async () => {
     const invoice = await draft();
 

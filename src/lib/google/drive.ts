@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/db";
 import { ConfigurationError } from "@/lib/errors";
-import { googleAccessToken } from "@/lib/email/gmail";
+import { driveAccessToken } from "@/lib/google/connection";
 
 /**
  * Google Drive, used for one thing: parking the attachments off forwarded
@@ -84,7 +84,7 @@ export async function inboxFolderId(companyId: string, companyName: string): Pro
     select: { inboxDriveFolderId: true },
   });
 
-  const token = await googleAccessToken(await driveTokenCompanyId(companyId));
+  const token = await driveAccessToken(await driveTokenCompanyId(companyId));
 
   if (company.inboxDriveFolderId) {
     const check = await fetch(
@@ -134,7 +134,7 @@ export async function uploadToDrive(options: {
   mimeType: string;
   bytes: Buffer;
 }): Promise<DriveUpload> {
-  const token = await googleAccessToken(await driveTokenCompanyId(options.companyId));
+  const token = await driveAccessToken(await driveTokenCompanyId(options.companyId));
   const boundary = `gamibook-${crypto.randomUUID()}`;
   const metadata = JSON.stringify({
     name: options.filename,
@@ -182,7 +182,7 @@ export async function renameInDrive(options: {
   fileId: string;
   name: string;
 }): Promise<void> {
-  const token = await googleAccessToken(await driveTokenCompanyId(options.companyId));
+  const token = await driveAccessToken(await driveTokenCompanyId(options.companyId));
   await driveFetch(token, `${FILES_ENDPOINT}/${options.fileId}?fields=id`, {
     method: "PATCH",
     headers: { "content-type": "application/json" },

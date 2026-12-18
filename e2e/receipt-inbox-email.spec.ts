@@ -35,7 +35,15 @@ test("the setup screen asks for the two things that must be true", async ({ page
   await signIn(page, "owner@example.com");
   await page.goto("/receipts/settings");
 
+  await expect(page.getByRole("heading", { name: "Receipt settings" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Bills by email" })).toBeVisible();
+
+  // Filing to Drive stands on its own, and says what it asks for. The claim
+  // that matters to the person connecting: drive.file cannot see anything in
+  // the Drive but the folder GAMIBOOK itself makes.
+  await expect(page.getByRole("heading", { name: "Google Drive" })).toBeVisible();
+  await expect(page.getByText("drive.file", { exact: true })).toBeVisible();
+  await expect(page.getByText(/only the files it created itself/)).toBeVisible();
   // Reading the mailbox, and an address of this book's own.
   await expect(page.getByText(/Let GAMIBOOK read the mailbox/)).toBeVisible();
   await expect(page.getByText(/Give this book an address/)).toBeVisible();
@@ -45,11 +53,11 @@ test("the setup screen asks for the two things that must be true", async ({ page
   // email field catches that before the form is ever submitted; this one
   // gets through to the server, which is the check being exercised.
   await page.locator("input[name='inboxAddress']").fill("a@b");
-  await page.getByRole("button", { name: "Save" }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText(/does not look like an email address/i)).toBeVisible();
 
   await page.locator("input[name='inboxAddress']").fill("docs+e2e@bookkeepingpoint.com");
-  await page.getByRole("button", { name: "Save" }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText("Saved.")).toBeVisible();
   await expect(page.locator("input[name='inboxAddress']")).toHaveValue(
     "docs+e2e@bookkeepingpoint.com",
@@ -57,6 +65,6 @@ test("the setup screen asks for the two things that must be true", async ({ page
 
   // Put it back, so the run leaves the book as it found it.
   await page.locator("input[name='inboxAddress']").fill("");
-  await page.getByRole("button", { name: "Save" }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText("Saved.")).toBeVisible();
 });

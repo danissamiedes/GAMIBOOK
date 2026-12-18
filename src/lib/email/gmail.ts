@@ -105,7 +105,12 @@ type TokenResponse = {
   error_description?: string;
 };
 
-async function postToken(body: Record<string, string>): Promise<TokenResponse> {
+/**
+ * Exchange or refresh a token. Shared with the Drive-only connection, which
+ * talks to the same endpoint with the same client credentials and differs
+ * only in what it asked Google for.
+ */
+export async function postToken(body: Record<string, string>): Promise<TokenResponse> {
   const response = await fetch(TOKEN_ENDPOINT, {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },

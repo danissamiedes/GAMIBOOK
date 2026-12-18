@@ -447,6 +447,7 @@ model Company {
   vendorCredits             VendorCredit[]
   reclassifications         Reclassification[]
   classes                   Class[]
+  driveConnection           DriveConnection?
   driveAccount              Company?                   @relation("DriveAccount", fields: [driveAccountCompanyId], references: [id], onDelete: SetNull)
   filesDriveFor             Company[]                  @relation("DriveAccount")
 
@@ -471,18 +472,19 @@ model User {
   createdAt            DateTime  @default(now())
   updatedAt            DateTime  @updatedAt
 
-  memberships     Membership[]
-  invitesSent     Invitation[]         @relation("InvitedBy")
-  resetTokens     PasswordResetToken[]
-  auditLogs       AuditLog[]
-  vendors         Vendor[]
-  receiptUploads  ReceiptUpload[]
-  tasksAssigned   Task[]               @relation("TaskAssignee")
-  tasksCreated    Task[]               @relation("TaskCreator")
-  bookingGroups   BookingGroup[]
-  partyNotes      PartyNote[]          @relation("PartyNoteAuthor")
-  reclassified    Reclassification[]   @relation("ReclassificationCreatedBy")
-  reclassReversed Reclassification[]   @relation("ReclassificationReversedBy")
+  memberships      Membership[]
+  invitesSent      Invitation[]         @relation("InvitedBy")
+  resetTokens      PasswordResetToken[]
+  auditLogs        AuditLog[]
+  vendors          Vendor[]
+  receiptUploads   ReceiptUpload[]
+  driveConnections DriveConnection[]
+  tasksAssigned    Task[]               @relation("TaskAssignee")
+  tasksCreated     Task[]               @relation("TaskCreator")
+  bookingGroups    BookingGroup[]
+  partyNotes       PartyNote[]          @relation("PartyNoteAuthor")
+  reclassified     Reclassification[]   @relation("ReclassificationCreatedBy")
+  reclassReversed  Reclassification[]   @relation("ReclassificationReversedBy")
 }
 
 model Membership {
@@ -1300,6 +1302,45 @@ model SalesOrderLine {
 enum EmailProvider {
   GOOGLE
   SMTP
+}
+
+/// A company's Google Drive, kept apart from its mailbox on purpose.
+///
+/// Connecting Drive must not touch how a book sends mail — a company sending
+/// through SMTP would otherwise have its mailbox password wiped by somebody
+/// clicking "connect Drive", and a company sending through Google would have
+/// to grant Gmail access it does not want in order to file a receipt.
+///
+/// The grant is `drive.file` and nothing else: an app holding it can see only
+/// the files it created itself. Not "agrees not to look at the rest" —
+/// *cannot*. Google refuses the request. So the folder this app makes for a
+/// company is the entire extent of what GAMIBOOK can reach in that Drive,
+/// whatever else is in there.
+model DriveConnection {
+  id        String @id @default(cuid())
+  companyId String @unique
+
+  /// Which Google account the folder lives in. Shown so somebody can see at
+  /// a glance whose Drive a book is filing into.
+  accountEmail           String
+  /// Base64 of the AES-GCM ciphertext, iv and tag for the refresh token,
+  /// sealed exactly as the mailbox's is.
+  refreshTokenCiphertext String
+  /// The data key, itself encrypted with the environment key.
+  encryptedDataKey       String
+  /// What Google actually granted, read off its reply rather than assumed.
+  scope                  String @default("")
+
+  /// Set when Google rejects the token, so the screen can say "reconnect"
+  /// rather than every receipt quietly failing to file.
+  needsReconnectAt  DateTime?
+  lastError         String?
+  connectedByUserId String?
+  connectedAt       DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  company     Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  connectedBy User?   @relation(fields: [connectedByUserId], references: [id], onDelete: SetNull)
 }
 
 model EmailConnection {

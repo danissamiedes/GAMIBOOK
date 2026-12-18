@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { currentUserId } from "@/lib/auth";
 import { withSectionScope } from "@/lib/company-scope";
 import { connectMailbox } from "@/lib/email/gmail";
+import { connectDrive } from "@/lib/google/connection";
 import { writeAudit } from "@/lib/audit";
 import { requestOrigin } from "@/lib/request-origin";
 
@@ -30,30 +31,50 @@ export async function GET(request: Request) {
 
   const [companyId, intent] = state.split(":");
   const forInbox = intent === "inbox";
-  // Proves the caller may connect a mailbox for this company.
+  // Drive on its own: no mailbox is touched, and the row it writes is not the
+  // mailbox's. A company sending through SMTP keeps sending through SMTP.
+  const forDrive = intent === "drive";
+  // Proves the caller may connect an account for this company.
   const scope = await withSectionScope(userId, companyId, "SETTINGS");
+  const back = forInbox || forDrive ? "/receipts/settings" : "/settings/email";
 
   try {
-    const connection = await connectMailbox({
-      companyId: scope.companyId,
-      code,
-      origin: requestOrigin(request.headers),
-      userId,
-    });
-    await writeAudit({
-      companyId: scope.companyId,
-      userId,
-      action: "email.connected",
-      entityType: "EmailConnection",
-      entityId: connection.id,
-      summary: connection.emailAddress,
-    });
+    if (forDrive) {
+      const connection = await connectDrive({
+        companyId: scope.companyId,
+        code,
+        origin: requestOrigin(request.headers),
+        userId,
+      });
+      await writeAudit({
+        companyId: scope.companyId,
+        userId,
+        action: "drive.connected",
+        entityType: "DriveConnection",
+        entityId: connection.id,
+        summary: connection.accountEmail,
+      });
+    } else {
+      const connection = await connectMailbox({
+        companyId: scope.companyId,
+        code,
+        origin: requestOrigin(request.headers),
+        userId,
+      });
+      await writeAudit({
+        companyId: scope.companyId,
+        userId,
+        action: "email.connected",
+        entityType: "EmailConnection",
+        entityId: connection.id,
+        summary: connection.emailAddress,
+      });
+    }
   } catch (thrown) {
     const message =
       thrown instanceof Error ? thrown.message : "Could not connect";
-    const back = forInbox ? "/receipts/settings" : "/settings/email";
     redirect(`${back}?error=${encodeURIComponent(message)}`);
   }
 
-  redirect(forInbox ? "/receipts/settings?connected=1" : "/settings/email?connected=1");
+  redirect(`${back}?connected=1`);
 }

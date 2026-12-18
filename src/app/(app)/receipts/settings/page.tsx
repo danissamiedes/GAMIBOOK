@@ -1,8 +1,14 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { pageTitle } from "@/lib/brand";
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { sectionScope } from "@/lib/session-scope";
+import {
+  disconnectDrive,
+  driveAuthorizationUrl,
+  driveConnection,
+} from "@/lib/google/connection";
 import { writeAudit } from "@/lib/audit";
 import { failTo } from "@/lib/fail";
 import { requestOrigin } from "@/lib/request-origin";
@@ -16,7 +22,28 @@ import {
 import { pollCompanyInbox } from "@/lib/receipts/inbox";
 import { Alert, Button, Card, Field, Input, PageHeader, Select } from "@/components/ui";
 
-export const metadata = { title: pageTitle("Bills by email") };
+export const metadata = { title: pageTitle("Receipt settings") };
+
+/**
+ * A book whose Google account another book can file through: either a
+ * Drive-only connection, or a mailbox connected for bills by email (those
+ * carry drive.file as well).
+ */
+const DRIVE_HOLDER: Prisma.CompanyWhereInput[] = [
+  { driveConnection: { isNot: null } },
+  {
+    emailConnection: {
+      is: { provider: "GOOGLE", refreshTokenCiphertext: { not: null } },
+    },
+  },
+];
+
+function accountOf(candidate: {
+  driveConnection: { accountEmail: string } | null;
+  emailConnection: { emailAddress: string | null } | null;
+}): string | null {
+  return candidate.driveConnection?.accountEmail ?? candidate.emailConnection?.emailAddress ?? null;
+}
 
 /** A plausible address, checked loosely — the mailbox is the real judge. */
 function looksLikeAnAddress(value: string): boolean {
@@ -40,9 +67,10 @@ export default async function InboxSettingsPage({
   scope.requireRole("OWNER");
   const params = await searchParams;
 
-  const [company, connection, driveCandidates] = await Promise.all([
+  const [company, connection, drive, driveCandidates] = await Promise.all([
     prisma.company.findFirstOrThrow({ where: { id: scope.companyId } }),
     connectedMailbox(scope.companyId),
+    driveConnection(scope.companyId),
     // The books this person owns that have a Google connection to borrow.
     // Owning both ends is the whole safeguard: without it, one client's
     // receipts could be filed into another client's Drive.
@@ -50,11 +78,14 @@ export default async function InboxSettingsPage({
       where: {
         id: { not: scope.companyId },
         memberships: { some: { userId: scope.userId, role: "OWNER" } },
-        emailConnection: {
-          is: { provider: "GOOGLE", refreshTokenCiphertext: { not: null } },
-        },
+        OR: DRIVE_HOLDER,
       },
-      select: { id: true, name: true, emailConnection: { select: { emailAddress: true } } },
+      select: {
+        id: true,
+        name: true,
+        emailConnection: { select: { emailAddress: true } },
+        driveConnection: { select: { accountEmail: true } },
+      },
       orderBy: { name: "asc" },
     }),
   ]);
@@ -106,6 +137,22 @@ export default async function InboxSettingsPage({
     redirect("/receipts/settings?saved=1");
   }
 
+  async function connectDriveNow() {
+    "use server";
+    const inner = await sectionScope("VENDORS");
+    inner.requireRole("OWNER");
+    const origin = requestOrigin(await headers());
+    redirect(driveAuthorizationUrl({ origin, companyId: inner.companyId }));
+  }
+
+  async function disconnectDriveNow() {
+    "use server";
+    const inner = await sectionScope("VENDORS");
+    inner.requireRole("OWNER");
+    await disconnectDrive(inner.companyId);
+    redirect("/receipts/settings?saved=1");
+  }
+
   async function connect() {
     "use server";
     const inner = await sectionScope("VENDORS");
@@ -128,9 +175,7 @@ export default async function InboxSettingsPage({
         where: {
           id: chosen,
           memberships: { some: { userId: inner.userId, role: "OWNER" } },
-          emailConnection: {
-            is: { provider: "GOOGLE", refreshTokenCiphertext: { not: null } },
-          },
+          OR: DRIVE_HOLDER,
         },
         select: { id: true },
       });
@@ -176,8 +221,8 @@ export default async function InboxSettingsPage({
   return (
     <>
       <PageHeader
-        title="Bills by email"
-        description="Forward a bill to this book's own address and it turns up in the receipt inbox, with the attachment filed in Drive."
+        title="Receipt settings"
+        description="Where this book's receipts are filed, and the address bills can be forwarded to."
       />
 
       <div className="mb-4">
@@ -196,6 +241,119 @@ export default async function InboxSettingsPage({
             : `${params.polled} message${params.polled === "1" ? "" : "s"} filed.`}
         </Alert>
       ) : null}
+
+      <Card>
+        <h2 className="mb-2 text-sm font-semibold">Google Drive</h2>
+        <p className="mb-3 text-sm text-slate-600 dark:text-slate-400">
+          Receipts you upload are copied into a folder GAMIBOOK makes in this
+          Drive, one folder per book, named{" "}
+          <span className="font-medium">
+            GAMIBOOK — {company.name} receipts and bills
+          </span>
+          . The
+          permission asked for is <code className="rounded bg-slate-100 px-1 text-xs dark:bg-slate-800">drive.file</code>,
+          the narrowest Google offers: an app holding it can see{" "}
+          <span className="font-medium">only the files it created itself</span>.
+          Not as a promise — Google refuses every other request. Nothing else in
+          the Drive is visible to GAMIBOOK, and no mail permission is asked for
+          at all.
+        </p>
+
+        {drive ? (
+          <div className="flex flex-wrap items-center gap-3">
+            <p className="text-sm">
+              Connected as <span className="font-medium">{drive.accountEmail}</span>
+              {drive.needsReconnectAt ? (
+                <span className="text-amber-700 dark:text-amber-400">
+                  {" "}
+                  — Google has stopped accepting this. Connect again.
+                </span>
+              ) : null}
+            </p>
+            <form action={connectDriveNow}>
+              <Button variant="secondary" type="submit">
+                Reconnect
+              </Button>
+            </form>
+            <form action={disconnectDriveNow}>
+              <Button variant="muted" type="submit">
+                Disconnect
+              </Button>
+            </form>
+          </div>
+        ) : !gmailConfigured() ? (
+          <Alert tone="info">
+            Google sign-in is not configured for this deployment, so there is
+            nothing to connect to yet. It needs AUTH_GOOGLE_ID and
+            AUTH_GOOGLE_SECRET in the environment.
+          </Alert>
+        ) : (
+          <form action={connectDriveNow}>
+            <Button type="submit">Connect Google Drive</Button>
+            <p className="mt-2 text-xs text-slate-500">
+              {granted
+                ? "This book already files to Drive through its connected mailbox. Connecting here replaces that with a Drive-only permission, and leaves the mailbox alone."
+                : "Opens Google's consent screen. Disconnecting later leaves the folder and everything in it exactly where it is — they are your files."}
+            </p>
+          </form>
+        )}
+      </Card>
+
+      <Card className="mt-4">
+        <h2 className="mb-2 text-sm font-semibold">Where receipts are filed</h2>
+        <p className="mb-3 text-sm text-slate-600 dark:text-slate-400">
+          Every book gets its own folder. Whose Google Drive those folders sit
+          in is up to you: this book&apos;s own connection, or one account that
+          holds a folder for each of your books — one consent screen and one
+          Drive to search instead of five. This changes filing only; a book
+          still sends its mail from its own mailbox.
+        </p>
+        <form action={saveDriveAccount} className="flex flex-wrap items-end gap-3">
+          <div className="min-w-[18rem] flex-1">
+            <Field
+              label="File this book's receipts to"
+              hint={
+                driveCandidates.length === 0
+                  ? "No other book you own has a Google connection yet. Connect one above, in any book, and it becomes available here."
+                  : "Only books you own, and only ones already connected to Google."
+              }
+            >
+              <Select
+                name="driveAccountCompanyId"
+                defaultValue={company.driveAccountCompanyId ?? ""}
+                disabled={driveCandidates.length === 0}
+              >
+                <option value="">This book&apos;s own Google connection</option>
+                {driveCandidates.map((candidate) => (
+                  <option key={candidate.id} value={candidate.id}>
+                    {candidate.name}
+                    {accountOf(candidate) ? ` — ${accountOf(candidate)}` : ""}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          </div>
+          <Button type="submit" disabled={driveCandidates.length === 0}>
+            Save filing account
+          </Button>
+        </form>
+        {filingThrough ? (
+          <p className="mt-3 text-xs text-slate-500">
+            Filing through <strong>{filingThrough.name}</strong>
+            {accountOf(filingThrough)
+              ? ` (${accountOf(filingThrough)})`
+              : ""}
+            . This book keeps its own folder inside that Drive.
+          </p>
+        ) : null}
+      </Card>
+
+      <h2 className="mb-3 mt-8 text-base font-semibold">Bills by email</h2>
+      <p className="mb-3 text-sm text-slate-600 dark:text-slate-400">
+        Optional, and separate from the above. Forward a bill to this book&apos;s
+        own address and it turns up in the receipt inbox. Reading a mailbox
+        needs Gmail permission, which is more than filing to Drive asks for.
+      </p>
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Card>
@@ -286,57 +444,6 @@ export default async function InboxSettingsPage({
           ) : null}
         </Card>
       </div>
-
-      <Card className="mt-4">
-        <h2 className="mb-2 text-sm font-semibold">Where receipts are filed</h2>
-        <p className="mb-3 text-sm text-slate-600 dark:text-slate-400">
-          Every book gets its own folder. Whose Google Drive those folders sit
-          in is up to you: this book&apos;s own connection, or one account that
-          holds a folder for each of your books — one consent screen and one
-          Drive to search instead of five. This changes filing only; a book
-          still sends its mail from its own mailbox.
-        </p>
-        <form action={saveDriveAccount} className="flex flex-wrap items-end gap-3">
-          <div className="min-w-[18rem] flex-1">
-            <Field
-              label="File this book's receipts to"
-              hint={
-                driveCandidates.length === 0
-                  ? "No other book you own has a Google connection yet. Connect one above, in any book, and it becomes available here."
-                  : "Only books you own, and only ones already connected to Google."
-              }
-            >
-              <Select
-                name="driveAccountCompanyId"
-                defaultValue={company.driveAccountCompanyId ?? ""}
-                disabled={driveCandidates.length === 0}
-              >
-                <option value="">This book&apos;s own Google connection</option>
-                {driveCandidates.map((candidate) => (
-                  <option key={candidate.id} value={candidate.id}>
-                    {candidate.name}
-                    {candidate.emailConnection?.emailAddress
-                      ? ` — ${candidate.emailConnection.emailAddress}`
-                      : ""}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-          </div>
-          <Button type="submit" disabled={driveCandidates.length === 0}>
-            Save
-          </Button>
-        </form>
-        {filingThrough ? (
-          <p className="mt-3 text-xs text-slate-500">
-            Filing through <strong>{filingThrough.name}</strong>
-            {filingThrough.emailConnection?.emailAddress
-              ? ` (${filingThrough.emailConnection.emailAddress})`
-              : ""}
-            . This book keeps its own folder inside that Drive.
-          </p>
-        ) : null}
-      </Card>
 
       <Card className="mt-4" tone="muted">
         <h2 className="mb-2 text-sm font-semibold">What happens to a forwarded bill</h2>

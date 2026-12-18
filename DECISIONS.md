@@ -4484,3 +4484,38 @@ is a lie, and it sorts to the top of the folder.
 **None of this can fail a recording.** The expense is posted and the ledger is
 right whatever Google says; a rename that fails leaves the copy under its old
 name, which is the thing that matters, and the reason lands on the row.
+
+## Drive is connected on its own, and sees only its own folder
+
+**A separate `DriveConnection`, not the mailbox row.** Filing to Drive used to
+ride on whatever Google connection a book had for email. Two things were wrong
+with that. The consent screen asked for `gmail.send` and `gmail.modify` as well
+— read and label access to a mailbox, to copy a photograph into a folder. And
+`connectMailbox` upserts the single `EmailConnection` row and clears the other
+provider's credentials as it goes, so a book sending through SMTP would have
+lost its mailbox password to the act of switching Drive on. Connecting Drive now
+writes its own row and touches nothing else.
+
+**The grant is `drive.file`, and that is the whole answer to "can it see my
+other files".** An app holding `drive.file` can see only the files it created
+itself — not as a policy GAMIBOOK follows, but because Google refuses every
+other request. The folder GAMIBOOK makes for a book is therefore the entire
+extent of what GAMIBOOK can reach in that Drive, whatever else is in there, and
+one folder per book is the natural consequence rather than a setting to get
+right. `drive.readonly`, which can see everything, is a *restricted* scope and
+would need a paid annual security assessment; it is not worth wanting.
+
+**`include_granted_scopes` is deliberately absent** from the consent URL. With
+it, Google folds in whatever that account granted some other time, and a book
+could end up holding mail permissions nobody asked for on this screen. What the
+screen asks for is all there is.
+
+**Books already connected for bills by email keep working.** `driveAccessToken`
+prefers the Drive-only row and falls back to a mailbox grant that happens to
+carry `drive.file`, so nothing has to be reconnected. A book with neither is
+told to connect Drive — not, as the old error read, that it has no Google
+mailbox.
+
+**Disconnecting forgets the grant and leaves the files.** They are the person's
+own files in their own Drive. The folder id is kept, so reconnecting the same
+account picks the same folder up instead of making a second one.

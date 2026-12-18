@@ -334,7 +334,7 @@ export default async function ReceiptsPage({
           description="Paperwork waiting to be entered — uploaded here, or forwarded by email. Each file is read, filed to the company's Drive folder, and waits. Nothing is in the books until you press Record."
         />
         <Link href="/receipts/settings">
-          <Button variant="secondary">Bills by email</Button>
+          <Button variant="secondary">Receipt settings</Button>
         </Link>
       </div>
 

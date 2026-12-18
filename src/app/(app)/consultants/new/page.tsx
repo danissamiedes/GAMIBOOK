@@ -22,7 +22,7 @@ export default async function NewConsultantPage({
       <PageHeader title="New consultant" description="Saving opens their page, where notes live." />
       <div className="mb-4">
         <Link href="/consultants">
-          <Button variant="ghost">All consultants</Button>
+          <Button variant="ghost">← Back to all consultants list</Button>
         </Link>
       </div>
       <div className="max-w-xl">

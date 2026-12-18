@@ -26,7 +26,7 @@ export default async function NewVendorPage({
       <PageHeader title="New vendor" description="Saving opens their page, where notes live." />
       <div className="mb-4">
         <Link href="/vendors">
-          <Button variant="ghost">All vendors</Button>
+          <Button variant="ghost">← Back to all vendors list</Button>
         </Link>
       </div>
       <div className="max-w-xl">

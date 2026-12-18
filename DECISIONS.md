@@ -4101,3 +4101,35 @@ a typed figure, so a receipt cannot be settled for an amount its lines disagree
 with. Every line is checked — an amount over zero, a description, an account in
 this company — before the invoice is created, because a half-made receipt is a
 worse answer than a refusal.
+
+## A customer's account has two faces, same as a vendor's
+
+**The customer page opens on Transactions.** It had only ever shown the fields
+that describe somebody, which is not why anyone clicks a name — "what have we
+invoiced them and what do they still owe" is. The vendor page has answered
+that since §6 and the customer page now answers it the same way: the same
+tabs, the same period filter, the same export, the tab in the address so a
+customer's account can be linked to and a save comes back where it was made.
+
+**A separate query, not a flag on the vendor one.** `customerTransactions` is
+its own function in `lib/parties/customer-transactions.ts`. The two read
+different tables under different rules — a bill is payable the moment it is
+recorded, an invoice is receivable only once it is issued — and one function
+serving both would be a column of branches with two meanings each.
+
+**A draft invoice is listed and counted at nothing.** It has no number, it has
+not been sent, and none of it is posted; counting it would show a customer
+owing money nobody has asked them for. A sales order is listed and never
+counted at all, whatever its state, because it posts nothing and the invoice
+it becomes is what lands in receivables — counting both would bill the
+customer twice.
+
+**Only the words are a prop.** `PartyTransactionsCopy` carries the three
+figures' labels and the empty-state wording; none of the arithmetic is
+parameterised. A vendor bills us and a customer is billed, so "Total billed"
+over a customer's invoices is a screen somebody has to stop and translate —
+but a second copy of the table is a second place for the totals to drift.
+
+**The back button says where it goes.** "All customers" read like a filter on
+the page you were already on. It is "← Back to all customers list" now, on
+customers, vendors and consultants alike, so the three screens read the same.

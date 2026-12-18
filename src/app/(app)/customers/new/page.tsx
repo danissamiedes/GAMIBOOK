@@ -21,7 +21,7 @@ export default async function NewCustomerPage({
       <PageHeader title="New customer" description="Saving opens their page, where notes live." />
       <div className="mb-4">
         <Link href="/customers">
-          <Button variant="ghost">All customers</Button>
+          <Button variant="ghost">← Back to all customers list</Button>
         </Link>
       </div>
       <div className="max-w-xl">

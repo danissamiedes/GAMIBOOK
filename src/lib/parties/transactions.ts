@@ -21,9 +21,18 @@ export type PartyTransactionKind =
   | "EXPENSE"
   | "WORK_ORDER"
   | "PAYMENT"
-  | "CREDIT";
+  | "CREDIT"
+  // The customer side of the same idea: what we billed them, and what they
+  // ordered before we billed it.
+  | "INVOICE"
+  | "SALES_ORDER";
 
-/** The two kinds that reduce what this party has cost and what is owed. */
+/**
+ * The two kinds that reduce what this party has cost and what is owed.
+ *
+ * A customer's receipt is a PAYMENT too — money moving the other way between
+ * the same two parties — so one rule serves both sides of the ledger.
+ */
 export function isCreditSide(kind: PartyTransactionKind): boolean {
   return kind === "PAYMENT" || kind === "CREDIT";
 }

@@ -69,6 +69,41 @@ export function PartyTabs({
 }
 
 /**
+ * The words that differ between the two sides of the ledger.
+ *
+ * The tab is the same table either way — documents, amounts, what is still
+ * owed — but a vendor bills us and a customer is billed, and a screen that
+ * says "Total billed" over a customer's invoices is a screen somebody has to
+ * stop and translate. Only the wording is a prop; none of the arithmetic is.
+ */
+export type PartyTransactionsCopy = {
+  /** The three figures across the top. */
+  billed: string;
+  settled: string;
+  outstanding: string;
+  /** Which documents land here, for the empty states. */
+  documents: string;
+  /** Where the rest of the history lives, for the truncation note. */
+  elsewhere: string;
+};
+
+export const VENDOR_TRANSACTIONS_COPY: PartyTransactionsCopy = {
+  billed: "Total billed",
+  settled: "Paid",
+  outstanding: "Still owed",
+  documents: "Bills, direct expenses, work orders and payments",
+  elsewhere: "The A/P aging and the general ledger hold the rest.",
+};
+
+export const CUSTOMER_TRANSACTIONS_COPY: PartyTransactionsCopy = {
+  billed: "Total invoiced",
+  settled: "Received",
+  outstanding: "Still owed",
+  documents: "Invoices, sales orders and payments",
+  elsewhere: "The A/R aging and the general ledger hold the rest.",
+};
+
+/**
  * What this party has billed, and what has been paid.
  *
  * The amounts shown are each document's own — a bill in USD reads in USD —
@@ -85,6 +120,7 @@ export function PartyTransactions({
   periodKey,
   from,
   to,
+  copy = VENDOR_TRANSACTIONS_COPY,
 }: {
   rows: PartyTransaction[];
   totals: PartyTotals;
@@ -98,6 +134,8 @@ export function PartyTransactions({
   /** The period being shown, as yyyy-mm-dd, or "" for all dates. */
   from: string;
   to: string;
+  /** Vendor wording unless this says otherwise. */
+  copy?: PartyTransactionsCopy;
 }) {
   const filtered = Boolean(from || to);
   const exportQuery = new URLSearchParams();
@@ -128,8 +166,8 @@ export function PartyTransactions({
         {period}
         <EmptyState title={filtered ? "Nothing in that period" : emptyTitle}>
           {filtered
-            ? "Bills, expenses, work orders and payments dated in the chosen period would appear here. Try a wider period, or clear it."
-            : "Bills, direct expenses, work orders and payments recorded against this record will all appear here."}
+            ? `${copy.documents} dated in the chosen period would appear here. Try a wider period, or clear it.`
+            : `${copy.documents} recorded against this record will all appear here.`}
         </EmptyState>
       </>
     );
@@ -140,19 +178,19 @@ export function PartyTransactions({
       {period}
       <div className="mb-4 grid gap-4 sm:grid-cols-3">
         <Card tone="muted">
-          <p className="text-xs uppercase tracking-wide text-slate-500">Total billed</p>
+          <p className="text-xs uppercase tracking-wide text-slate-500">{copy.billed}</p>
           <p className="text-2xl font-bold tabular-nums">
             {formatMoney(totals.spend.toFixed(2), baseCurrency)}
           </p>
         </Card>
         <Card tone="muted">
-          <p className="text-xs uppercase tracking-wide text-slate-500">Paid</p>
+          <p className="text-xs uppercase tracking-wide text-slate-500">{copy.settled}</p>
           <p className="text-2xl font-bold tabular-nums">
             {formatMoney(totals.paid.toFixed(2), baseCurrency)}
           </p>
         </Card>
         <Card tone="muted">
-          <p className="text-xs uppercase tracking-wide text-slate-500">Still owed</p>
+          <p className="text-xs uppercase tracking-wide text-slate-500">{copy.outstanding}</p>
           <p
             className={`text-2xl font-bold tabular-nums ${
               totals.outstanding.greaterThan(0) ? "text-amber-700 dark:text-amber-500" : ""
@@ -166,8 +204,7 @@ export function PartyTransactions({
       <Card>
         {truncated ? (
           <Alert tone="info">
-            The most recent {PARTY_TRANSACTION_LIMIT} documents. The A/P aging and the general
-            ledger hold the rest.
+            The most recent {PARTY_TRANSACTION_LIMIT} documents. {copy.elsewhere}
           </Alert>
         ) : null}
 

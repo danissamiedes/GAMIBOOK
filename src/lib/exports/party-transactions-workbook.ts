@@ -29,7 +29,7 @@ const HEADER_ROW = 6;
 export async function buildPartyTransactionsWorkbook(options: {
   companyName: string;
   baseCurrency: string;
-  party: { name: string; kind: "Vendor" | "Consultant" };
+  party: { name: string; kind: "Vendor" | "Consultant" | "Customer" };
   from: Date | null;
   to: Date | null;
   rows: PartyTransaction[];
@@ -68,9 +68,13 @@ export async function buildPartyTransactionsWorkbook(options: {
   sheet.getCell("A1").font = { bold: true, size: 14 };
   sheet.getCell("A2").value = `${options.party.kind} · ${options.companyName}`;
   sheet.getCell("A3").value = period;
+  // A customer is invoiced and pays us; a vendor bills us and is paid. The
+  // figures are the same three either way, but the words are not, and this
+  // line is read by somebody who was not in the room.
+  const customer = options.party.kind === "Customer";
   sheet.getCell("A4").value =
-    `Billed ${options.totals.spend.toFixed(2)} · ` +
-    `Paid ${options.totals.paid.toFixed(2)} · ` +
+    `${customer ? "Invoiced" : "Billed"} ${options.totals.spend.toFixed(2)} · ` +
+    `${customer ? "Received" : "Paid"} ${options.totals.paid.toFixed(2)} · ` +
     `Still owed ${options.totals.outstanding.toFixed(2)} (${options.baseCurrency})`;
 
   const header = sheet.getRow(HEADER_ROW);

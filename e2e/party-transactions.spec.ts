@@ -7,8 +7,30 @@ import { signIn } from "./helpers";
  * in the address, so the one being read survives a reload and a save.
  */
 const PAGES = [
-  { label: "vendor", list: "/vendors", prefix: "/vendors/" },
-  { label: "consultant", list: "/consultants", prefix: "/consultants/" },
+  {
+    label: "vendor",
+    list: "/vendors",
+    prefix: "/vendors/",
+    billed: "Total billed",
+    documents: /\/(expenses|work-orders|bill-payments)\/[a-z0-9]+/,
+  },
+  {
+    label: "consultant",
+    list: "/consultants",
+    prefix: "/consultants/",
+    billed: "Total billed",
+    documents: /\/(expenses|work-orders|bill-payments)\/[a-z0-9]+/,
+  },
+  // The customer side of the same screen: same tabs, same filter, same
+  // export — and the three figures across the top read the other way round,
+  // because a customer is invoiced rather than billing us.
+  {
+    label: "customer",
+    list: "/customers",
+    prefix: "/customers/",
+    billed: "Total invoiced",
+    documents: /\/(invoices|sales-orders|payments)\/[a-z0-9]+/,
+  },
 ];
 
 const NAME_FIELD = { role: "textbox" as const, name: "Name", exact: true };
@@ -32,7 +54,7 @@ for (const subject of PAGES) {
       "aria-selected",
       "true",
     );
-    await expect(page.getByText("Total billed")).toBeVisible();
+    await expect(page.getByText(subject.billed)).toBeVisible();
     await expect(page.getByRole(NAME_FIELD.role, NAME_FIELD)).toHaveCount(0);
 
     // The way into a document is its reference, never its date.
@@ -43,15 +65,18 @@ for (const subject of PAGES) {
       await firstLink.click();
       // The document itself opens — an expense, a work order, a payment —
       // never the list it happens to be on.
-      await expect(page).toHaveURL(/\/(expenses|work-orders|bill-payments)\/[a-z0-9]+/);
+      await expect(page).toHaveURL(subject.documents);
       await expect(page.locator("h1")).toBeVisible();
       await page.goBack();
     }
 
-    // A period narrows the rows, and says so in the address.
-    await page.getByRole("link", { name: "This year" }).click();
-    await expect(page).toHaveURL(/from=\d{4}-\d{2}-\d{2}&to=\d{4}-\d{2}-\d{2}/);
-    await expect(page.getByRole("link", { name: "All dates" })).toBeVisible();
+    // A period narrows the rows, and says so in the address. Picking a named
+    // period submits at once, and the dates come back filled in with what it
+    // resolved to — so the boxes always belong to the period above them.
+    await page.selectOption("select[name='period']", "year");
+    await expect(page).toHaveURL(/period=year/);
+    await expect(page.locator("input[name='from']")).toHaveValue(/^\d{4}-\d{2}-\d{2}$/);
+    await expect(page.locator("input[name='to']")).toHaveValue(/^\d{4}-\d{2}-\d{2}$/);
 
     // And the same view comes out as a spreadsheet.
     const [download] = await Promise.all([

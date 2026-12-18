@@ -81,7 +81,7 @@ export default async function VendorPage({
 
       <div className="mb-4 flex flex-wrap gap-2">
         <Link href="/vendors">
-          <Button variant="ghost">All vendors</Button>
+          <Button variant="ghost">← Back to all vendors list</Button>
         </Link>
         <Link href={`/vendor-credits/new?party=vendor&vendor=${vendor.id}`}>
           <Button variant="ghost">Record a credit note</Button>

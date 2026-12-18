@@ -88,7 +88,7 @@ export default async function ConsultantPage({
 
       <div className="mb-4 flex flex-wrap gap-2">
         <Link href="/consultants">
-          <Button variant="ghost">All consultants</Button>
+          <Button variant="ghost">← Back to all consultants list</Button>
         </Link>
         <Link href={`/vendor-credits/new?party=consultant&vendor=${consultant.id}`}>
           <Button variant="ghost">Record a credit note</Button>

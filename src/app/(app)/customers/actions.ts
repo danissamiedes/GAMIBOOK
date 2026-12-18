@@ -42,7 +42,7 @@ export async function create(formData: FormData) {
     entityId: customer.id,
     summary: name,
   });
-  redirect(`/customers/${customer.id}`);
+  redirect(`/customers/${customer.id}?tab=details`);
 }
 
 export async function save(formData: FormData) {
@@ -57,9 +57,9 @@ export async function save(formData: FormData) {
     });
   } catch (thrown) {
     if (thrown instanceof PartyError) {
-      redirect(`/customers/${customerId}?error=${thrown.problem}`);
+      redirect(`/customers/${customerId}?tab=details&error=${thrown.problem}`);
     }
     throw thrown;
   }
-  redirect(`/customers/${customerId}?saved=1`);
+  redirect(`/customers/${customerId}?tab=details&saved=1`);
 }

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { recordExpense, updateExpense } from "@/lib/payables/expenses";
-import { expenseLinesFromForm } from "@/lib/payables/expense-lines";
+import { accountLinesFromForm } from "@/lib/ledger/line-form";
 import { money, sum } from "@/lib/money";
 import { makeCompanyWithChart, makeUser, makeVendor, prisma, resetDatabase } from "./helpers";
 
@@ -244,7 +244,7 @@ describe("the lines as the form submits them", () => {
   };
 
   it("reads the rows in order, with what a person actually types", () => {
-    const read = expenseLinesFromForm(
+    const read = accountLinesFromForm(
       form({
         "line-0-description": " Materials ",
         "line-0-accountId": "acc-1",
@@ -263,7 +263,7 @@ describe("the lines as the form submits them", () => {
   });
 
   it("skips a row somebody added and left empty", () => {
-    const read = expenseLinesFromForm(
+    const read = accountLinesFromForm(
       form({
         "line-0-accountId": "acc-1",
         "line-0-amount": "100",
@@ -278,6 +278,6 @@ describe("the lines as the form submits them", () => {
   });
 
   it("is nothing at all when the form carries no lines", () => {
-    expect(expenseLinesFromForm(form({ description: "Just a description" }))).toEqual([]);
+    expect(accountLinesFromForm(form({ description: "Just a description" }))).toEqual([]);
   });
 });

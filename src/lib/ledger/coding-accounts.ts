@@ -27,21 +27,37 @@ import { withParentNames } from "@/lib/ledger/account-tree";
 export type AccountChoice = { id: string; code: string; name: string };
 export type AccountGroup = { label: string; accounts: AccountChoice[] };
 
-/** Expenses first; the rest in the order a chart of accounts is read. */
-const GROUPS: { type: AccountType; label: string }[] = [
-  { type: "EXPENSE", label: "Expenses" },
-  { type: "ASSET", label: "Assets" },
-  { type: "LIABILITY", label: "Liabilities" },
-  { type: "EQUITY", label: "Equity" },
-  { type: "INCOME", label: "Income" },
-];
+const LABELS: Record<AccountType, string> = {
+  EXPENSE: "Expenses",
+  ASSET: "Assets",
+  LIABILITY: "Liabilities",
+  EQUITY: "Equity",
+  INCOME: "Income",
+};
+
+/**
+ * Which group leads.
+ *
+ * Whatever the document is, most of its lines are coded to one kind of
+ * account: a bill's to expenses, a receipt's to income. That kind goes first,
+ * so the picker opens on the accounts the typist actually wants and the
+ * option a blank line lands on is not the bank.
+ */
+const ORDERS: Record<"PURCHASE" | "SALE", AccountType[]> = {
+  PURCHASE: ["EXPENSE", "ASSET", "LIABILITY", "EQUITY", "INCOME"],
+  SALE: ["INCOME", "ASSET", "LIABILITY", "EQUITY", "EXPENSE"],
+};
 
 const CONTROL_ACCOUNTS: string[] = [
   SYSTEM_ACCOUNTS.ACCOUNTS_RECEIVABLE,
   SYSTEM_ACCOUNTS.ACCOUNTS_PAYABLE,
 ];
 
-export async function codingAccounts(companyId: string): Promise<AccountGroup[]> {
+export async function codingAccounts(
+  companyId: string,
+  /** What is being coded. A sale leads with income, a purchase with expenses. */
+  kind: "PURCHASE" | "SALE" = "PURCHASE",
+): Promise<AccountGroup[]> {
   const rows = await prisma.account.findMany({
     where: { companyId, isActive: true },
     orderBy: { code: "asc" },
@@ -54,15 +70,17 @@ export async function codingAccounts(companyId: string): Promise<AccountGroup[]>
     rows.filter((row) => !row.systemKey || !CONTROL_ACCOUNTS.includes(row.systemKey)),
   );
 
-  return GROUPS.map((group) => ({
-    label: group.label,
-    accounts: named
-      .filter((account) => account.type === group.type)
-      .map(({ id, code, name }) => ({ id, code, name })),
-  })).filter((group) => group.accounts.length > 0);
+  return ORDERS[kind]
+    .map((type) => ({
+      label: LABELS[type],
+      accounts: named
+        .filter((account) => account.type === type)
+        .map(({ id, code, name }) => ({ id, code, name })),
+    }))
+    .filter((group) => group.accounts.length > 0);
 }
 
-/** The option a form lands on when nothing else chooses: the first expense account. */
+/** The option a form lands on when nothing else chooses: the leading group's first. */
 export function firstCodingAccount(groups: AccountGroup[]): string | undefined {
   return groups[0]?.accounts[0]?.id;
 }

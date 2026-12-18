@@ -185,3 +185,144 @@ describe("recording a sales receipt", () => {
     expect(payment.reference).toBeNull();
   });
 });
+
+/**
+ * A receipt for more than one thing (SPEC §8.3).
+ *
+ * A day's takings is classes and merchandise, and a counter sale is often a
+ * service plus the part fitted. One receipt, a line each, and the money that
+ * came in is their sum — the same shape the bill form uses, because it is the
+ * same problem seen from the other side.
+ */
+describe("a receipt split across lines", () => {
+  it("puts each line on its own account and settles the lot", async () => {
+    const { invoiceId, paymentId } = await recordSalesReceipt({
+      companyId: fixture.company.id,
+      customerId,
+      date: JULY,
+      currency: "PHP",
+      lines: [
+        { description: "Monthly class", amount: "2500.00", incomeAccountId: fixture.code("4000").id },
+        { description: "Water bottle", amount: "350.00", incomeAccountId: fixture.code("4100").id },
+      ],
+      depositAccountId: fixture.code("1010").id,
+      method: "CASH",
+      reference: "OR-2001",
+      userId: owner.id,
+      role: "OWNER",
+    });
+
+    const invoice = await prisma.invoice.findUniqueOrThrow({
+      where: { id: invoiceId },
+      include: { lines: { orderBy: { lineNumber: "asc" } } },
+    });
+    expect(invoice.total.toFixed(2)).toBe("2850.00");
+    expect(invoice.status).toBe("PAID");
+    expect(invoice.lines.map((line) => line.description)).toEqual([
+      "Monthly class",
+      "Water bottle",
+    ]);
+    expect(invoice.lines.map((line) => line.incomeAccountId)).toEqual([
+      fixture.code("4000").id,
+      fixture.code("4100").id,
+    ]);
+
+    // The payment is the whole receipt, not the first line.
+    const payment = await prisma.payment.findUniqueOrThrow({ where: { id: paymentId } });
+    expect(payment.amount.toFixed(2)).toBe("2850.00");
+
+    // And both income accounts carry their own share.
+    const entry = await prisma.journalEntry.findFirstOrThrow({
+      where: { companyId: fixture.company.id, sourceType: "INVOICE", sourceId: invoiceId },
+      include: { lines: { orderBy: { lineNumber: "asc" } } },
+    });
+    const credits = entry.lines.filter((line) => !line.credit.isZero());
+    expect(credits.map((line) => line.credit.toFixed(2)).sort()).toEqual(["2500.00", "350.00"]);
+  });
+
+  it("credits a liability when the line is a deposit taken, not a sale", async () => {
+    // The whole chart is on offer, and this is why: money taken now that is
+    // not yet earned is owed back, not income.
+    const { invoiceId } = await recordSalesReceipt({
+      companyId: fixture.company.id,
+      customerId,
+      date: JULY,
+      currency: "PHP",
+      lines: [
+        { description: "First month", amount: "2500.00", incomeAccountId: fixture.code("4000").id },
+        { description: "Locker deposit", amount: "500.00", incomeAccountId: fixture.code("2300").id },
+      ],
+      depositAccountId: fixture.code("1000").id,
+      userId: owner.id,
+      role: "OWNER",
+      reference: "OR-2002",
+    });
+
+    const balances = await trialBalance({ companyId: fixture.company.id, asOf: JULY });
+    const accrued = balances.rows.find((row) => row.code === "2300");
+    expect(accrued?.credit.toFixed(2)).toBe("500.00");
+    expect(invoiceId).toBeTruthy();
+  });
+
+  it("refuses a line worth nothing, or one with nothing on it, before writing anything", async () => {
+    await expect(
+      recordSalesReceipt({
+        companyId: fixture.company.id,
+        customerId,
+        date: JULY,
+        currency: "PHP",
+        lines: [
+          { description: "Monthly class", amount: "2500.00", incomeAccountId: fixture.code("4000").id },
+          { description: "Water bottle", amount: "0", incomeAccountId: fixture.code("4100").id },
+        ],
+        depositAccountId: fixture.code("1000").id,
+        userId: owner.id,
+        role: "OWNER",
+        reference: "OR-2003",
+      }),
+    ).rejects.toThrow(/Line 2 must be more than zero/i);
+
+    await expect(
+      recordSalesReceipt({
+        companyId: fixture.company.id,
+        customerId,
+        date: JULY,
+        currency: "PHP",
+        lines: [
+          { description: "Monthly class", amount: "2500.00", incomeAccountId: fixture.code("4000").id },
+          { description: "  ", amount: "350.00", incomeAccountId: fixture.code("4100").id },
+        ],
+        depositAccountId: fixture.code("1000").id,
+        userId: owner.id,
+        role: "OWNER",
+        reference: "OR-2004",
+      }),
+    ).rejects.toThrow(/Line 2 needs a description/i);
+
+    // Nothing half-made: no draft invoice, no payment.
+    expect(await prisma.invoice.count({ where: { companyId: fixture.company.id } })).toBe(0);
+  });
+
+  it("refuses a line coded to another company's account, before writing anything", async () => {
+    const other = await makeCompanyWithChart("THE PICKLE FARM");
+
+    await expect(
+      recordSalesReceipt({
+        companyId: fixture.company.id,
+        customerId,
+        date: JULY,
+        currency: "PHP",
+        lines: [
+          { description: "Monthly class", amount: "2500.00", incomeAccountId: fixture.code("4000").id },
+          { description: "Jars", amount: "350.00", incomeAccountId: other.code("4000").id },
+        ],
+        depositAccountId: fixture.code("1000").id,
+        userId: owner.id,
+        role: "OWNER",
+        reference: "OR-2005",
+      }),
+    ).rejects.toThrow(/not in this company/i);
+
+    expect(await prisma.invoice.count({ where: { companyId: fixture.company.id } })).toBe(0);
+  });
+});

@@ -5,11 +5,14 @@ import { prisma } from "@/lib/db";
 import { sectionScope } from "@/lib/session-scope";
 import { writeAudit } from "@/lib/audit";
 import { recordSalesReceipt } from "@/lib/sales-receipts/record";
-import { parseMoney } from "@/lib/money";
+import { money, sum } from "@/lib/money";
 import { isoDate, parseAccountingDate, today } from "@/lib/dates";
 import { PostingError } from "@/lib/errors";
 import { failTo } from "@/lib/fail";
 import { withParentNames } from "@/lib/ledger/account-tree";
+import { codingAccounts, firstCodingAccount } from "@/lib/ledger/coding-accounts";
+import { accountLinesFromForm } from "@/lib/ledger/line-form";
+import { CodingLineEditor } from "@/components/coding-line-editor";
 import {
   Alert,
   Button,
@@ -44,18 +47,15 @@ export default async function NewSalesReceiptPage({
     where: { id: scope.companyId },
     select: { baseCurrency: true },
   });
-  const [customers, incomeAccounts, depositAccounts] = await Promise.all([
+  const [customers, accounts, depositAccounts] = await Promise.all([
     prisma.customer.findMany({
       where: { ...scope.where, isActive: true },
       orderBy: { name: "asc" },
       select: { id: true, name: true },
     }),
-    prisma.account
-      .findMany({
-        where: { ...scope.where, isActive: true, type: "INCOME" },
-        orderBy: { code: "asc" },
-      })
-      .then((rows) => withParentNames(scope.companyId, rows)),
+    // The whole chart, income first: most lines are a sale, but a deposit
+    // taken is a liability and a recharged cost is not income either.
+    codingAccounts(scope.companyId, "SALE"),
     prisma.account
       .findMany({
         where: {
@@ -68,7 +68,7 @@ export default async function NewSalesReceiptPage({
       .then((rows) => withParentNames(scope.companyId, rows)),
   ]);
 
-  if (customers.length === 0 || incomeAccounts.length === 0 || depositAccounts.length === 0) {
+  if (customers.length === 0 || accounts.length === 0 || depositAccounts.length === 0) {
     return (
       <>
         <PageHeader title="Record a sales receipt" />
@@ -93,11 +93,9 @@ export default async function NewSalesReceiptPage({
     const back = "/sales-receipts/new";
 
     const customerId = String(formData.get("customerId") || "");
-    const amount = parseMoney(String(formData.get("amount") || ""));
-    const description = String(formData.get("description") || "").trim();
-
-    if (!amount || amount.lessThanOrEqualTo(0)) failTo(back, "Enter the amount received");
-    if (!description) failTo(back, "Say what was sold");
+    const lines = accountLinesFromForm(formData);
+    if (lines.length === 0) failTo(back, "Enter at least one line");
+    const total = sum(lines.map((line) => money(line.amount)));
 
     let invoiceId: string;
     try {
@@ -107,10 +105,12 @@ export default async function NewSalesReceiptPage({
         companyId: inner.companyId,
         customerId,
         date: parseAccountingDate(String(formData.get("date") || "")) ?? today(),
-        amount: amount!.toFixed(2),
         currency: String(formData.get("currency") || ""),
-        description,
-        incomeAccountId: String(formData.get("incomeAccountId") || ""),
+        lines: lines.map((line) => ({
+          description: line.description ?? "",
+          amount: line.amount,
+          incomeAccountId: line.accountId,
+        })),
         depositAccountId: String(formData.get("depositAccountId") || ""),
         method: String(formData.get("method") || "CASH") as "CASH",
         reference: String(formData.get("reference") || "").trim() || null,
@@ -124,7 +124,7 @@ export default async function NewSalesReceiptPage({
         action: "salesReceipt.recorded",
         entityType: "Invoice",
         entityId: receipt.invoiceId,
-        summary: `${amount!.toFixed(2)} from ${description}`,
+        summary: `${total.toFixed(2)} on ${lines.length} line${lines.length === 1 ? "" : "s"}`,
       });
     } catch (thrown) {
       if (thrown instanceof PostingError) failTo(back, thrown.message);
@@ -163,26 +163,22 @@ export default async function NewSalesReceiptPage({
             </Field>
           </div>
 
-          <Field label="What was sold" hint="This is the line on the receipt.">
-            <Input name="description" />
-          </Field>
-
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field
-              label={`Amount (${company.baseCurrency})`}
-              hint="A receipt in another currency goes through an invoice and a payment instead, where the rate can be stated."
-            >
-              <Input name="amount" inputMode="decimal" />
-            </Field>
-            <Field label="Income account">
-              <Select name="incomeAccountId" defaultValue={incomeAccounts[0]?.id}>
-                {incomeAccounts.map((account) => (
-                  <option key={account.id} value={account.id}>
-                    {account.code} — {account.name}
-                  </option>
-                ))}
-              </Select>
-            </Field>
+          {/* What was sold, a line each: a counter sale is one line and a
+              day's takings split between classes and merchandise is two. */}
+          <div>
+            <p className="mb-1 text-sm font-medium">What was sold</p>
+            <p className="mb-2 text-xs text-slate-500 dark:text-slate-400">
+              These are the lines on the receipt, and the total is what was received. A receipt
+              in another currency goes through an invoice and a payment instead, where the rate
+              can be stated.
+            </p>
+            <CodingLineEditor
+              accounts={accounts}
+              currency={company.baseCurrency}
+              defaultAccountId={firstCodingAccount(accounts)}
+              descriptionRequired
+              descriptionPlaceholder="What was sold"
+            />
           </div>
 
           <div className="grid gap-4 sm:grid-cols-3">

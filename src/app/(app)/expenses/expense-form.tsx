@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { isoDate, today } from "@/lib/dates";
 import { firstCodingAccount, type AccountGroup } from "@/lib/ledger/coding-accounts";
-import { ExpenseLineEditor, type ExpenseLine } from "./expense-line-editor";
+import { CodingLineEditor, type CodingLine } from "@/components/coding-line-editor";
 import { Button, Card, Field, Input, Select } from "@/components/ui";
 
 type Option = { id: string; code: string; name: string };
@@ -18,7 +18,7 @@ export type ExpenseFormValues = {
   currency: string;
   fxRate: string;
   /** What it was split across. A single-account expense has one. */
-  lines: ExpenseLine[];
+  lines: CodingLine[];
   paymentAccountId: string | null;
   receiptUrl: string | null;
 };
@@ -197,7 +197,7 @@ export function ExpenseForm({
               Where it belongs in the books, and the total. Not every purchase is an expense —
               equipment is an asset, a loan repayment settles a liability.
             </p>
-            <ExpenseLineEditor
+            <CodingLineEditor
               accounts={accounts}
               currency={currency}
               defaultAccountId={firstCodingAccount(accounts)}

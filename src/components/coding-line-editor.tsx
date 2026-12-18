@@ -7,46 +7,51 @@ import { LINE_GRID_HINT, useLineGrid } from "@/components/line-grid";
 import { RowGrip } from "@/components/row-grip";
 import type { AccountGroup } from "@/lib/ledger/coding-accounts";
 
-export type ExpenseLine = {
+export type CodingLine = {
   description: string;
   accountId: string;
   amount: string;
 };
 
 /**
- * What a bill or an expense is split across (SPEC §8.2).
+ * What a document is split across: a line per account (SPEC §8.2, §8.3).
  *
  * A supplier's invoice is rarely one account — rent with the association dues
- * on it, materials with the delivery charge, a repair with the parts listed
- * separately. One line per account, and the total is added up rather than
- * typed, because a total somebody types beside lines that disagree with it is
- * a bill that will be paid for the wrong amount.
+ * on it, materials with the delivery charge — and neither is a day's takings.
+ * One line per account, and the total is added up rather than typed, because
+ * a total somebody types beside lines that disagree with it is a document
+ * that will be paid for the wrong amount.
  *
- * No quantity and no rate. A bill states amounts; the unit counts behind them
- * belong on a purchase order, which already has them.
+ * No quantity and no rate. These documents state amounts; the unit counts
+ * behind them belong on an order, which already has them.
  */
-export function ExpenseLineEditor({
+export function CodingLineEditor({
   accounts,
   currency,
   defaultAccountId,
   initialLines,
+  descriptionRequired = false,
+  descriptionPlaceholder,
 }: {
   /** The whole chart, grouped (SPEC §8.2). */
   accounts: AccountGroup[];
   /** What the document is in. Fixed for the whole form, so the total says it. */
   currency: string;
   defaultAccountId?: string;
-  /** The lines this expense already has, when correcting one. */
-  initialLines?: ExpenseLine[];
+  /** The lines the document already has, when correcting one. */
+  initialLines?: CodingLine[];
+  /** True where the line's description is the document, as on a receipt. */
+  descriptionRequired?: boolean;
+  descriptionPlaceholder?: string;
 }) {
-  const blank = (): ExpenseLine => ({
+  const blank = (): CodingLine => ({
     description: "",
     accountId: defaultAccountId ?? "",
     amount: "",
   });
 
   // Seeded once: re-seeding on every render would overwrite a half-typed row.
-  const [lines, setLines] = useState<ExpenseLine[]>(
+  const [lines, setLines] = useState<CodingLine[]>(
     initialLines && initialLines.length > 0 ? initialLines : [blank()],
   );
   const { gridProps, addRow, removeRow, dragHandleProps, draggingIndex } = useLineGrid({
@@ -55,7 +60,7 @@ export function ExpenseLineEditor({
     minLines: 1,
   });
 
-  const update = (index: number, patch: Partial<ExpenseLine>) =>
+  const update = (index: number, patch: Partial<CodingLine>) =>
     setLines((current) => current.map((line, i) => (i === index ? { ...line, ...patch } : line)));
 
   const parse = (value: string) => {
@@ -100,9 +105,10 @@ export function ExpenseLineEditor({
                 <td className="py-1 pr-2">
                   <Input
                     name={`line-${index}-description`}
-                    placeholder="Optional"
+                    placeholder={descriptionPlaceholder ?? (descriptionRequired ? "" : "Optional")}
                     value={line.description}
                     onChange={(event) => update(index, { description: event.target.value })}
+                    required={descriptionRequired}
                   />
                 </td>
                 <td className="py-1 pr-2">

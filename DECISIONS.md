@@ -4071,3 +4071,33 @@ answering with the same value every time.
 The line editor's description column is the widest of the three now. It is the
 one somebody types a sentence into; the account is a picker and the amount is
 a dozen characters.
+
+## A sales receipt is lines too, and the editor is one component
+
+The receipt form asked for one description, one amount and one income account.
+It has the same line editor the bill and the direct expense use — description,
+account, amount, with the total added up at the foot — because a day's takings
+is classes and merchandise, and a counter sale is often the service plus the
+part fitted. One receipt, a line each.
+
+**The editor moved out of the expenses folder.** It is `CodingLineEditor` in
+`components/` now, and the `line-<n>-…` fields it submits are read in one place
+by `accountLinesFromForm`. Three forms using two copies of the same editor is
+how one of them quietly stops trimming blank rows.
+
+**The whole chart, income first.** `codingAccounts()` takes what is being
+coded: a purchase leads with expenses, a sale with income, and both offer
+everything else underneath. A receipt line is usually a sale, but money taken
+for a locker deposit is owed back rather than earned, and coding it to income
+overstates the month and leaves nothing on the balance sheet to return.
+
+**The invoice form still offers income accounts only.** It was not asked about
+and a receipt is the screen where the odd line turns up; the two can be brought
+together later if the same thing happens on invoices.
+
+**The total is the lines' sum, everywhere it matters.** The invoice it becomes,
+the payment that settles it and the audit summary all read that sum rather than
+a typed figure, so a receipt cannot be settled for an amount its lines disagree
+with. Every line is checked — an amount over zero, a description, an account in
+this company — before the invoice is created, because a half-made receipt is a
+worse answer than a refusal.

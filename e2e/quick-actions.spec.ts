@@ -69,14 +69,30 @@ test("a sales receipt typed in by hand is issued and paid the same day", async (
 
   const stamp = String(Math.floor(Math.random() * 1_000_000)).padStart(6, "0");
   await page.locator('select[name="customerId"]').selectOption({ label: "Cebu Retail Group" });
-  await page.locator('input[name="description"]').fill(`Counter sale ${stamp}`);
-  await page.locator('input[name="amount"]').fill("1250.00");
+  await page.locator('input[name="line-0-description"]').fill(`Counter sale ${stamp}`);
+  await page.locator('input[name="line-0-amount"]').fill("1250.00");
+
+  // A second thing on the same receipt, on an account of its own.
+  await page.getByRole("button", { name: "Add line" }).click();
+  await page.locator('input[name="line-1-description"]').fill(`Delivery ${stamp}`);
+  await page.locator('input[name="line-1-amount"]').fill("250.00");
+  const second = page.locator('select[name="line-1-accountId"]');
+  const codes = await second
+    .locator("option:not([value=''])")
+    .evaluateAll((options) => options.map((option) => option.getAttribute("value")!));
+  await second.selectOption(codes[1] ?? codes[0]);
+
+  // The total is added up from the lines, not typed.
+  await expect(page.locator("tfoot")).toContainText("1,500.00");
   await page.locator('input[name="reference"]').fill(`OR-${stamp}`);
   await page.getByRole("button", { name: "Record receipt" }).click();
 
   // It lands on the receipt's own page, because the receipt is an invoice.
   await expect(page.getByText(/Sales receipt recorded/i)).toBeVisible({ timeout: 20000 });
   await expect(page.getByText(`Counter sale ${stamp}`)).toBeVisible();
+  // Both lines are on the document it became.
+  await expect(page.getByText(`Delivery ${stamp}`)).toBeVisible();
+  await expect(page.locator("main")).toContainText("1,500.00");
   // Paid in full on the day, so nothing is left to pay and the payment form
   // that an open invoice would show is not there.
   await expect(page.getByRole("heading", { name: "Record a payment" })).toHaveCount(0);

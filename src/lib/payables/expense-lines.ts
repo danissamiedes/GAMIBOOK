@@ -1,6 +1,6 @@
 import type { Prisma } from "@prisma/client";
 import { PostingError } from "@/lib/errors";
-import { money, parseMoney, toCents, type Money } from "@/lib/money";
+import { money, toCents, type Money } from "@/lib/money";
 import { toBase } from "@/lib/ledger/fx";
 
 /**
@@ -98,29 +98,4 @@ export function readExpenseLines(input: {
     baseAmount: lines.reduce<Money>((total, line) => total.plus(line.baseAmount), money(0)),
     expenseAccountId: lines[0].accountId,
   };
-}
-
-/** Reads the `line-<n>-…` fields the expense form submits. */
-export function expenseLinesFromForm(formData: FormData): ExpenseLineInput[] {
-  const lines: ExpenseLineInput[] = [];
-  for (let index = 0; ; index += 1) {
-    const accountId = formData.get(`line-${index}-accountId`);
-    const amount = formData.get(`line-${index}-amount`);
-    if (accountId === null && amount === null) break;
-    const account = String(accountId ?? "").trim();
-    const value = String(amount ?? "").trim();
-    // A row left blank is a row somebody added and changed their mind about,
-    // not an error to stop them on.
-    if (!account && !value) continue;
-    // Typed by a person, so "1,200.00" and " 1200 " both have to read as the
-    // same number; an unreadable one becomes zero and is refused below with
-    // the line number on it rather than throwing on a Decimal it cannot parse.
-    const parsed = parseMoney(value);
-    lines.push({
-      accountId: account,
-      amount: parsed ?? 0,
-      description: String(formData.get(`line-${index}-description`) ?? "").trim() || null,
-    });
-  }
-  return lines;
 }

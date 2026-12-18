@@ -7,7 +7,7 @@ import { writeAudit } from "@/lib/audit";
 import { sectionScope } from "@/lib/session-scope";
 import { recordExpense, updateExpense } from "@/lib/payables/expenses";
 import { money, parseMoney, type Money } from "@/lib/money";
-import { expenseLinesFromForm } from "@/lib/payables/expense-lines";
+import { accountLinesFromForm } from "@/lib/ledger/line-form";
 import { parseAccountingDate, today } from "@/lib/dates";
 import { safeExternalUrl } from "@/lib/links";
 import { markInboxRecorded } from "@/lib/receipts/inbox";
@@ -41,7 +41,7 @@ function readForm(formData: FormData) {
     currency: String(formData.get("currency") || "").toUpperCase(),
     fxRate: parseMoney(String(formData.get("fxRate") || "1")) ?? 1,
     /** The split, read straight off the line editor (SPEC §8.2). */
-    lines: expenseLinesFromForm(formData),
+    lines: accountLinesFromForm(formData),
     paymentAccountId: String(formData.get("paymentAccountId") || "") || null,
     description: String(formData.get("description") || "").trim(),
     reference: String(formData.get("reference") || "").trim() || null,

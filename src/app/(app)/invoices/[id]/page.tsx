@@ -27,7 +27,7 @@ export default async function InvoicePage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ error?: string; delete?: string; receipt?: string }>;
+  searchParams: Promise<{ error?: string; delete?: string; receipt?: string; corrected?: string }>;
 }) {
   const scope = await sectionScope("SALES");
   const { id } = await params;
@@ -262,9 +262,6 @@ export default async function InvoicePage({
   }
 
   const isDraft = invoice.status === "DRAFT";
-  const hasLivePayments = invoice.applications.some(
-    (application) => !application.payment.reversedAt,
-  );
   const isOpen = invoice.status === "ISSUED" || invoice.status === "PARTIALLY_PAID";
   const foreign = invoice.currency !== company.baseCurrency;
 
@@ -284,6 +281,13 @@ export default async function InvoicePage({
         <Alert tone="success">
           Sales receipt recorded. It was issued and paid in full on the day of the
           sale, so it never sat in receivables.
+        </Alert>
+      ) : null}
+      {params_.corrected ? (
+        <Alert tone="success">
+          Corrected. The payment was reversed, the sale posted again as it now
+          reads, and the payment recorded against it — all of which stays on the
+          ledger beside what it replaced.
         </Alert>
       ) : null}
 
@@ -483,12 +487,22 @@ export default async function InvoicePage({
           <Card>
             <h2 className="mb-3 text-sm font-semibold">Actions</h2>
             <div className="space-y-3">
-              {invoice.status !== "VOID" && !hasLivePayments ? (
+              {/* Offered whenever the document is not void, the way a bill's
+                  is. A payment on it does not hide the button: the edit
+                  screen says what has to happen first, where a button that
+                  silently is not there says nothing at all. A receipt is
+                  corrected on its own screen, because undoing it means
+                  undoing the payment with it. */}
+              {invoice.status !== "VOID" ? (
                 <Link
-                  href={`/invoices/${invoice.id}/edit`}
+                  href={
+                    invoice.isSalesReceipt
+                      ? `/sales-receipts/${invoice.id}/edit`
+                      : `/invoices/${invoice.id}/edit`
+                  }
                   className="flex h-9 w-full items-center justify-center rounded-md border border-slate-300 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
                 >
-                  Edit invoice
+                  {invoice.isSalesReceipt ? "Edit receipt" : "Edit invoice"}
                 </Link>
               ) : null}
               {isDraft ? (

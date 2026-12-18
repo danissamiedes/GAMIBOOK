@@ -112,6 +112,25 @@ test("a sales receipt typed in by hand is issued and paid the same day", async (
   await row.getByRole("link").first().click();
   await expect(page).toHaveURL(/\/invoices\/[a-z0-9]+/);
   await expect(page.getByText(`Counter sale ${stamp}`)).toBeVisible();
+
+  // And a recorded receipt can be corrected, the way a bill can. The payment
+  // on it does not stand in the way: it comes off and goes back on.
+  await page.getByRole("link", { name: "Edit receipt" }).click();
+  await expect(page).toHaveURL(/\/sales-receipts\/[a-z0-9]+\/edit/);
+  // Seeded with what is on the receipt, both lines of it.
+  await expect(page.locator('input[name="line-0-description"]')).toHaveValue(
+    `Counter sale ${stamp}`,
+  );
+  await expect(page.locator('input[name="line-1-description"]')).toHaveValue(`Delivery ${stamp}`);
+
+  await page.locator('input[name="line-0-amount"]').fill("1750.00");
+  await expect(page.locator("tfoot")).toContainText("2,000.00");
+  await page.getByRole("button", { name: "Save the correction" }).click();
+
+  await expect(page.getByText(/Corrected/i)).toBeVisible({ timeout: 20000 });
+  // Still one document, still numbered, still paid in full for the new total.
+  await expect(page.locator("main")).toContainText("2,000.00");
+  await expect(page.getByRole("heading", { name: "Record a payment" })).toHaveCount(0);
 });
 
 test("a customer payment is recorded from the payments screen", async ({ page }) => {

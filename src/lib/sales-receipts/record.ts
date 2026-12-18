@@ -6,8 +6,9 @@ import {
   deleteDraftInvoice,
   issueInvoice,
   recalculateTotals,
+  updateInvoice,
 } from "@/lib/invoices/service";
-import { recordPayment } from "@/lib/invoices/payments";
+import { recordPayment, reversePayment } from "@/lib/invoices/payments";
 import { money, sum, toCents, type Money } from "@/lib/money";
 
 /**
@@ -72,9 +73,31 @@ export type SalesReceiptInput = {
   role?: Role | null;
 };
 
-export async function recordSalesReceipt(
-  input: SalesReceiptInput,
-): Promise<{ invoiceId: string; paymentId: string }> {
+/** A receipt's lines, checked and numbered, with what they come to. */
+type CheckedReceipt = {
+  lines: { lineNumber: number; description: string; amount: Money; accountId: string }[];
+  total: Money;
+  reference: string | null;
+};
+
+/**
+ * Everything that must be true before anything is written.
+ *
+ * Shared by recording a receipt and correcting one, because the two must
+ * agree about what a receipt is allowed to be. A correction that accepted a
+ * line the original would have refused is how a screen quietly becomes two
+ * different rules.
+ */
+async function checkReceipt(input: {
+  companyId: string;
+  customerId: string;
+  currency: string;
+  amount?: Prisma.Decimal.Value;
+  description?: string;
+  incomeAccountId?: string;
+  lines?: SalesReceiptLine[];
+  reference?: string | null;
+}): Promise<CheckedReceipt> {
   const reference = input.reference?.trim() || null;
 
   // The lines are the receipt and the total is their sum. A caller with one
@@ -152,6 +175,14 @@ export async function recordSalesReceipt(
       null,
     );
   }
+
+  return { lines, total, reference };
+}
+
+export async function recordSalesReceipt(
+  input: SalesReceiptInput,
+): Promise<{ invoiceId: string; paymentId: string }> {
+  const { lines, total, reference } = await checkReceipt(input);
 
   let invoiceId: string | null = null;
   let issued = false;
@@ -232,5 +263,124 @@ export async function recordSalesReceipt(
     }
 
     throw new SalesReceiptError(message, invoiceId);
+  }
+}
+
+/**
+ * Correcting a receipt already recorded (SPEC §8.3, §7.1).
+ *
+ * A receipt is two postings — the sale and the cash that settled it — so a
+ * correction has to undo both and write both again. The order is the only one
+ * that works: the payment comes off first, because an invoice with cash
+ * sitting on it cannot be amended at all, and letting the amount move under a
+ * payment would leave the sale and the money disagreeing with nothing on
+ * either screen saying so.
+ *
+ * Nothing is deleted. The original entries stay, each with its reversal, and
+ * the invoice keeps its number — the same trail a corrected bill leaves, for
+ * the same reason: the books have to show what was recorded as well as what
+ * is now true.
+ */
+export async function updateSalesReceipt(input: {
+  companyId: string;
+  /** The invoice the receipt was posted as. */
+  invoiceId: string;
+  customerId: string;
+  date: Date;
+  currency: string;
+  lines: SalesReceiptLine[];
+  depositAccountId: string;
+  method?: PaymentMethod;
+  reference?: string | null;
+  notes?: string | null;
+  userId?: string | null;
+  role?: Role | null;
+}): Promise<{ invoiceId: string; paymentId: string }> {
+  const existing = await prisma.invoice.findFirst({
+    where: { id: input.invoiceId, companyId: input.companyId, isSalesReceipt: true },
+    include: {
+      applications: {
+        select: { payment: { select: { id: true, date: true, reversedAt: true } } },
+      },
+    },
+  });
+  if (!existing) throw new SalesReceiptError("Sales receipt not found in this company", null);
+  if (existing.status === "VOID") {
+    throw new SalesReceiptError(
+      "A void sales receipt cannot be corrected. Record a new one instead.",
+      null,
+    );
+  }
+
+  // Everything checked before anything is undone: a correction that fails
+  // halfway would otherwise leave the sale posted and the cash reversed.
+  const { lines, total, reference } = await checkReceipt(input);
+
+  const live = existing.applications
+    .map((application) => application.payment)
+    .filter((payment) => !payment.reversedAt);
+
+  for (const payment of live) {
+    await reversePayment({
+      companyId: input.companyId,
+      paymentId: payment.id,
+      // Back to the day it was written, the way an amended posting reverses:
+      // the correction belongs on the day it is made, the undoing on the day
+      // being undone.
+      date: payment.date,
+      userId: input.userId,
+      role: input.role,
+    });
+  }
+
+  let amended = false;
+  try {
+    await updateInvoice({
+      companyId: input.companyId,
+      invoiceId: existing.id,
+      customerId: input.customerId,
+      // Issued and due the same day, so a corrected receipt is no more
+      // receivable than the original was.
+      issueDate: input.date,
+      dueDate: input.date,
+      memo: reference ? `Receipt ${reference}` : "Sales receipt",
+      lines: lines.map((line) => ({
+        description: line.description,
+        quantity: 1,
+        rate: line.amount,
+        incomeAccountId: line.accountId,
+      })),
+      userId: input.userId,
+      role: input.role,
+    });
+    amended = true;
+
+    const { payment } = await recordPayment({
+      companyId: input.companyId,
+      customerId: input.customerId,
+      date: input.date,
+      amount: total,
+      currency: input.currency,
+      depositAccountId: input.depositAccountId,
+      method: input.method ?? "CASH",
+      reference,
+      notes: input.notes ?? null,
+      applications: [{ invoiceId: existing.id, amountApplied: total }],
+      userId: input.userId,
+      role: input.role,
+    });
+
+    return { invoiceId: existing.id, paymentId: payment.id };
+  } catch (caught) {
+    const message = caught instanceof Error ? caught.message : String(caught);
+    // Whoever tried to correct it has to be told what state it is in. The
+    // sale is a posted document either way; what differs is whether the cash
+    // is back on it.
+    throw new SalesReceiptError(
+      amended
+        ? `${message} — the sale was corrected but the payment was not re-recorded, so it is sitting unpaid`
+        : `${message} — the payment was reversed but the sale was not corrected, so it is sitting unpaid`,
+      existing.id,
+    );
   }
 }

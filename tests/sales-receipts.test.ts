@@ -1,5 +1,12 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { recordSalesReceipt, SalesReceiptError } from "@/lib/sales-receipts/record";
+import {
+  recordSalesReceipt,
+  SalesReceiptError,
+  updateSalesReceipt,
+} from "@/lib/sales-receipts/record";
+import { money } from "@/lib/money";
+import { accountBalance } from "@/lib/ledger/reports";
+import { SYSTEM_ACCOUNTS } from "@/lib/ledger/accounts";
 import { arAging } from "@/lib/invoices/aging";
 import { salesByCustomer } from "@/lib/reports/sales-by-customer";
 import { trialBalance } from "@/lib/ledger/reports";
@@ -356,5 +363,187 @@ describe("telling a receipt from an invoice", () => {
       select: { id: true },
     });
     expect(listed.map((row) => row.id)).toEqual([invoiceId]);
+  });
+});
+
+describe("correcting a receipt already recorded", () => {
+  const AUGUST = new Date("2025-08-05T00:00:00.000Z");
+  const ASOF = new Date("2025-12-31T00:00:00.000Z");
+
+  const correct = (
+    invoiceId: string,
+    overrides: Partial<Parameters<typeof updateSalesReceipt>[0]> = {},
+  ) =>
+    updateSalesReceipt({
+      companyId: fixture.company.id,
+      invoiceId,
+      customerId,
+      date: JULY,
+      currency: "PHP",
+      lines: [
+        {
+          description: "Two sacks of cement",
+          amount: "1000.00",
+          incomeAccountId: fixture.code("4000").id,
+        },
+      ],
+      depositAccountId: fixture.code("1000").id,
+      method: "CASH",
+      reference: "OR-1001",
+      userId: owner.id,
+      role: "OWNER",
+      ...overrides,
+    });
+
+  it("reverses the payment, reposts the sale and takes the payment again", async () => {
+    const { invoiceId, paymentId } = await receipt();
+
+    const { paymentId: replacement } = await correct(invoiceId);
+
+    const invoice = await prisma.invoice.findUniqueOrThrow({ where: { id: invoiceId } });
+    // The number is kept — this is a correction, not a new document.
+    expect(invoice.invoiceNumber).toBe("INV1001");
+    expect(invoice.status).toBe("PAID");
+    expect(money(invoice.total).toFixed(2)).toBe("1000.00");
+    expect(money(invoice.balanceDue).toFixed(2)).toBe("0.00");
+    expect(invoice.isSalesReceipt).toBe(true);
+
+    // The payment that was on it is reversed, not deleted, and a new one
+    // stands in its place.
+    const was = await prisma.payment.findUniqueOrThrow({ where: { id: paymentId } });
+    expect(was.reversedAt).not.toBeNull();
+    expect(replacement).not.toBe(paymentId);
+    const now = await prisma.payment.findUniqueOrThrow({ where: { id: replacement } });
+    expect(now.reversedAt).toBeNull();
+    expect(money(now.amount).toFixed(2)).toBe("1000.00");
+
+    // And the books read the corrected figure, not the sum of both attempts.
+    const income = await accountBalance({
+      companyId: fixture.company.id,
+      accountId: fixture.code("4000").id,
+      asOf: ASOF,
+    });
+    expect(income.toFixed(2)).toBe("1000.00");
+    const bank = await accountBalance({
+      companyId: fixture.company.id,
+      accountId: fixture.code("1000").id,
+      asOf: ASOF,
+    });
+    expect(bank.toFixed(2)).toBe("1000.00");
+    // Nothing is left sitting in receivables.
+    const ar = await accountBalance({
+      companyId: fixture.company.id,
+      accountId: fixture.system(SYSTEM_ACCOUNTS.ACCOUNTS_RECEIVABLE).id,
+      asOf: ASOF,
+    });
+    expect(ar.toFixed(2)).toBe("0.00");
+  });
+
+  it("splits a receipt that was recorded as one line", async () => {
+    const { invoiceId } = await receipt();
+
+    await correct(invoiceId, {
+      lines: [
+        { description: "Cement", amount: "900.00", incomeAccountId: fixture.code("4000").id },
+        { description: "Delivery", amount: "300.00", incomeAccountId: fixture.code("4100").id },
+      ],
+    });
+
+    const lines = await prisma.invoiceLine.findMany({
+      where: { invoiceId },
+      orderBy: { lineNumber: "asc" },
+    });
+    expect(lines.map((line) => line.description)).toEqual(["Cement", "Delivery"]);
+    expect(money(lines[1]!.amount).toFixed(2)).toBe("300.00");
+
+    const invoice = await prisma.invoice.findUniqueOrThrow({ where: { id: invoiceId } });
+    expect(money(invoice.total).toFixed(2)).toBe("1200.00");
+    expect(invoice.status).toBe("PAID");
+
+    const second = await accountBalance({
+      companyId: fixture.company.id,
+      accountId: fixture.code("4100").id,
+      asOf: ASOF,
+    });
+    expect(second.toFixed(2)).toBe("300.00");
+  });
+
+  it("moves the money as well as the sale", async () => {
+    const { invoiceId } = await receipt();
+
+    await correct(invoiceId, {
+      date: AUGUST,
+      depositAccountId: fixture.code("1010").id,
+      method: "BANK_TRANSFER",
+      reference: "OR-1001-A",
+    });
+
+    const invoice = await prisma.invoice.findUniqueOrThrow({ where: { id: invoiceId } });
+    expect(invoice.issueDate.toISOString().slice(0, 10)).toBe("2025-08-05");
+    // Dated and due the same day still, so a corrected receipt is no more
+    // receivable than the original was.
+    expect(invoice.dueDate.toISOString().slice(0, 10)).toBe("2025-08-05");
+
+    const payment = await prisma.payment.findFirstOrThrow({
+      where: { companyId: fixture.company.id, reversedAt: null },
+    });
+    expect(payment.depositAccountId).toBe(fixture.code("1010").id);
+    expect(payment.method).toBe("BANK_TRANSFER");
+    expect(payment.reference).toBe("OR-1001-A");
+
+    // The first account is back to nothing and the second holds the cash —
+    // the corrected amount, not the one first recorded.
+    const first = await accountBalance({
+      companyId: fixture.company.id,
+      accountId: fixture.code("1000").id,
+      asOf: ASOF,
+    });
+    expect(first.toFixed(2)).toBe("0.00");
+    const second = await accountBalance({
+      companyId: fixture.company.id,
+      accountId: fixture.code("1010").id,
+      asOf: ASOF,
+    });
+    expect(second.toFixed(2)).toBe("1000.00");
+  });
+
+  it("refuses a bad correction without touching what is there", async () => {
+    const { invoiceId, paymentId } = await receipt();
+
+    await expect(
+      correct(invoiceId, {
+        lines: [
+          { description: "Cement", amount: "0", incomeAccountId: fixture.code("4000").id },
+        ],
+      }),
+    ).rejects.toThrow(/more than zero/i);
+
+    // Checked before anything is undone: the payment is still live and the
+    // sale still reads what it did.
+    const payment = await prisma.payment.findUniqueOrThrow({ where: { id: paymentId } });
+    expect(payment.reversedAt).toBeNull();
+    const invoice = await prisma.invoice.findUniqueOrThrow({ where: { id: invoiceId } });
+    expect(money(invoice.total).toFixed(2)).toBe("1200.00");
+    expect(invoice.status).toBe("PAID");
+  });
+
+  it("will not correct an ordinary invoice, or another company's receipt", async () => {
+    const ordinary = await prisma.invoice.create({
+      data: {
+        companyId: fixture.company.id,
+        customerId,
+        issueDate: JULY,
+        dueDate: JULY,
+        currency: "PHP",
+      },
+    });
+
+    await expect(correct(ordinary.id)).rejects.toThrow(/not found/i);
+
+    const { invoiceId } = await receipt();
+    const elsewhere = await makeCompanyWithChart("THE PICKLE FARM");
+    await expect(
+      correct(invoiceId, { companyId: elsewhere.company.id }),
+    ).rejects.toThrow(/not found/i);
   });
 });

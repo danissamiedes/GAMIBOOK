@@ -4159,3 +4159,31 @@ invoice page already shows the lines, the total and the payment.
 invoice and the receivables story is unchanged; the new screen is a narrower
 view of the same documents, not a relocation. A document you could find
 yesterday is still where you looked.
+
+## A receipt is corrected the way a bill is
+
+**The Edit button is always there unless the document is void.** It used to
+disappear the moment a payment was applied, which told nobody anything. A
+bill's button stays and the edit screen explains that the payment has to be
+reversed first; an invoice's does the same now. A button that silently is not
+there is a worse answer than a sentence.
+
+**A receipt has its own editor.** The invoice editor refuses outright once
+cash is sitting on a document, and rightly — letting the amount move under a
+payment would leave the sale and the money that settled it disagreeing with
+nothing on either screen saying so. A receipt is the one document where that
+is not an error but the whole shape of it, so `updateSalesReceipt` does the
+three steps in the only order that works: the payment comes off, the sale is
+reposted, the payment goes back on.
+
+**Nothing is deleted and the number is kept.** Each original entry stays
+beside its reversal, and the invoice number survives the correction — the
+same trail `amendPosting` leaves on a corrected bill. The reversal is dated
+back to the day being undone and the correction to the day it now reads, so
+neither period is quietly rewritten.
+
+**Checked before anything is undone.** The lines, the customer, the accounts
+and the currency are all proved before the first reversal, because a
+correction that fails halfway would leave the sale posted and the cash
+reversed. If the second half fails anyway, the error says which — sitting
+unpaid either way, but for different reasons.

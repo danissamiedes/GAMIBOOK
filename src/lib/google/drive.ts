@@ -46,7 +46,27 @@ async function driveFetch(token: string, url: string, init: RequestInit) {
 }
 
 /**
+ * Whose Google connection to use for this company's Drive.
+ *
+ * Its own, unless an OWNER has pointed it at another book's — five sets of
+ * books filing into one Google account, a separate folder each. Never
+ * inferred: a company with no connection and no nominated account is simply
+ * not connected, and says so, rather than quietly borrowing whichever
+ * connection the deployment happens to hold.
+ */
+export async function driveTokenCompanyId(companyId: string): Promise<string> {
+  const company = await prisma.company.findUniqueOrThrow({
+    where: { id: companyId },
+    select: { driveAccountCompanyId: true },
+  });
+  return company.driveAccountCompanyId ?? companyId;
+}
+
+/**
  * The folder this company's paperwork goes in, made on first use.
+ *
+ * The folder is always this company's own — one per book, whoever's Drive it
+ * sits in — while the Google account it is created in may be another's.
  *
  * One folder per company, holding both the attachments off forwarded bills and
  * the receipts uploaded on the queue — they are the same thing filed from two
@@ -64,7 +84,7 @@ export async function inboxFolderId(companyId: string, companyName: string): Pro
     select: { inboxDriveFolderId: true },
   });
 
-  const token = await googleAccessToken(companyId);
+  const token = await googleAccessToken(await driveTokenCompanyId(companyId));
 
   if (company.inboxDriveFolderId) {
     const check = await fetch(
@@ -114,7 +134,7 @@ export async function uploadToDrive(options: {
   mimeType: string;
   bytes: Buffer;
 }): Promise<DriveUpload> {
-  const token = await googleAccessToken(options.companyId);
+  const token = await googleAccessToken(await driveTokenCompanyId(options.companyId));
   const boundary = `gamibook-${crypto.randomUUID()}`;
   const metadata = JSON.stringify({
     name: options.filename,

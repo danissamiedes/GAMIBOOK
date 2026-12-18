@@ -14,7 +14,7 @@ import {
   hasInboxScopes,
 } from "@/lib/email/gmail";
 import { pollCompanyInbox } from "@/lib/receipts/inbox";
-import { Alert, Button, Card, Field, Input, PageHeader } from "@/components/ui";
+import { Alert, Button, Card, Field, Input, PageHeader, Select } from "@/components/ui";
 
 export const metadata = { title: pageTitle("Bills by email") };
 
@@ -40,10 +40,28 @@ export default async function InboxSettingsPage({
   scope.requireRole("OWNER");
   const params = await searchParams;
 
-  const [company, connection] = await Promise.all([
+  const [company, connection, driveCandidates] = await Promise.all([
     prisma.company.findFirstOrThrow({ where: { id: scope.companyId } }),
     connectedMailbox(scope.companyId),
+    // The books this person owns that have a Google connection to borrow.
+    // Owning both ends is the whole safeguard: without it, one client's
+    // receipts could be filed into another client's Drive.
+    prisma.company.findMany({
+      where: {
+        id: { not: scope.companyId },
+        memberships: { some: { userId: scope.userId, role: "OWNER" } },
+        emailConnection: {
+          is: { provider: "GOOGLE", refreshTokenCiphertext: { not: null } },
+        },
+      },
+      select: { id: true, name: true, emailConnection: { select: { emailAddress: true } } },
+      orderBy: { name: "asc" },
+    }),
   ]);
+
+  const filingThrough = company.driveAccountCompanyId
+    ? (driveCandidates.find((item) => item.id === company.driveAccountCompanyId) ?? null)
+    : null;
 
   const google = connection?.provider === "GOOGLE";
   const granted = google && hasInboxScopes(connection?.scope);
@@ -94,6 +112,41 @@ export default async function InboxSettingsPage({
     inner.requireRole("OWNER");
     const origin = requestOrigin(await headers());
     redirect(authorizationUrl({ origin, state: `${inner.companyId}:inbox`, inbox: true }));
+  }
+
+  async function saveDriveAccount(formData: FormData) {
+    "use server";
+    const inner = await sectionScope("VENDORS");
+    inner.requireRole("OWNER");
+    const chosen = String(formData.get("driveAccountCompanyId") || "") || null;
+
+    // Checked again here rather than trusted from the form: a select is a
+    // suggestion, and this one hands another company's Google account the
+    // filing of this book's paperwork.
+    if (chosen) {
+      const allowed = await prisma.company.findFirst({
+        where: {
+          id: chosen,
+          memberships: { some: { userId: inner.userId, role: "OWNER" } },
+          emailConnection: {
+            is: { provider: "GOOGLE", refreshTokenCiphertext: { not: null } },
+          },
+        },
+        select: { id: true },
+      });
+      if (!allowed) {
+        failTo("/receipts/settings", "That book is not one you own with a Google connection");
+      }
+      if (chosen === inner.companyId) {
+        failTo("/receipts/settings", "A book cannot file through itself");
+      }
+    }
+
+    await prisma.company.update({
+      where: { id: inner.companyId },
+      data: { driveAccountCompanyId: chosen },
+    });
+    redirect("/receipts/settings?saved=1");
   }
 
   async function pollNow() {
@@ -233,6 +286,57 @@ export default async function InboxSettingsPage({
           ) : null}
         </Card>
       </div>
+
+      <Card className="mt-4">
+        <h2 className="mb-2 text-sm font-semibold">Where receipts are filed</h2>
+        <p className="mb-3 text-sm text-slate-600 dark:text-slate-400">
+          Every book gets its own folder. Whose Google Drive those folders sit
+          in is up to you: this book&apos;s own connection, or one account that
+          holds a folder for each of your books — one consent screen and one
+          Drive to search instead of five. This changes filing only; a book
+          still sends its mail from its own mailbox.
+        </p>
+        <form action={saveDriveAccount} className="flex flex-wrap items-end gap-3">
+          <div className="min-w-[18rem] flex-1">
+            <Field
+              label="File this book's receipts to"
+              hint={
+                driveCandidates.length === 0
+                  ? "No other book you own has a Google connection yet. Connect one above, in any book, and it becomes available here."
+                  : "Only books you own, and only ones already connected to Google."
+              }
+            >
+              <Select
+                name="driveAccountCompanyId"
+                defaultValue={company.driveAccountCompanyId ?? ""}
+                disabled={driveCandidates.length === 0}
+              >
+                <option value="">This book&apos;s own Google connection</option>
+                {driveCandidates.map((candidate) => (
+                  <option key={candidate.id} value={candidate.id}>
+                    {candidate.name}
+                    {candidate.emailConnection?.emailAddress
+                      ? ` — ${candidate.emailConnection.emailAddress}`
+                      : ""}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          </div>
+          <Button type="submit" disabled={driveCandidates.length === 0}>
+            Save
+          </Button>
+        </form>
+        {filingThrough ? (
+          <p className="mt-3 text-xs text-slate-500">
+            Filing through <strong>{filingThrough.name}</strong>
+            {filingThrough.emailConnection?.emailAddress
+              ? ` (${filingThrough.emailConnection.emailAddress})`
+              : ""}
+            . This book keeps its own folder inside that Drive.
+          </p>
+        ) : null}
+      </Card>
 
       <Card className="mt-4" tone="muted">
         <h2 className="mb-2 text-sm font-semibold">What happens to a forwarded bill</h2>

@@ -4398,3 +4398,29 @@ reading only decided what the fields were pre-filled with. The Drive link
 travels onto the expense as its `receiptUrl` unless somebody typed a different
 one, so a reviewer reaches the original from the expense without pasting
 anything.
+
+## One Google account, a folder per book
+
+**A company's Drive folder may live in another company's Google account, and
+only because an OWNER of both said so.** Somebody keeping five sets of books
+does not want five consent screens and five Drives to search; they want one
+account holding a separate folder for each book. `Company.driveAccountCompanyId`
+names the book whose Google connection is borrowed for filing. Null — the
+default, and what every existing company has — means its own.
+
+**It is never inferred.** A fallback to "whichever company in this deployment
+happens to be connected" would file one client's receipts into another client's
+Drive. The choice is offered only for books the signed-in person owns that are
+already connected to Google, and the server re-checks that on save rather than
+trusting the select, because a form field is a suggestion and this one hands
+another account the filing of a book's paperwork.
+
+**Each book keeps its own folder whoever's Drive it sits in.** The folder id
+stays on the company; only the token follows the nomination. Email is untouched
+— a company still sends from its own mailbox, which is the one thing that
+genuinely cannot be shared, since Gmail will not send as an address the account
+does not own.
+
+**The foreign key is ON DELETE SET NULL.** Deleting the company that held the
+Google connection must not delete the books filing through it; they fall back to
+their own connection and the row says so.

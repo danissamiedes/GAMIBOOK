@@ -350,10 +350,23 @@ model Company {
   /// mail reaches all of them through the one connected mailbox because
   /// Gmail delivers every `docs+anything@` to `docs@`. Empty means this book
   /// does not take bills by email, and nothing is polled for it.
-  inboxAddress       String?
-  /// The Drive folder forwarded attachments are filed in, created on the
-  /// first one and remembered so they stay together.
-  inboxDriveFolderId String?
+  inboxAddress          String?
+  /// The Drive folder this company's paperwork is filed in, created on the
+  /// first one and remembered so it stays together.
+  inboxDriveFolderId    String?
+  /// Whose Google account that folder lives in.
+  ///
+  /// Normally this company's own, and null says exactly that. Set, it names
+  /// another company in this deployment whose Google connection is borrowed
+  /// for Drive — one Google account holding a separate folder per book, which
+  /// is what somebody keeping five sets of books wants rather than five
+  /// consent screens and five Drives to search.
+  ///
+  /// Explicit and never inferred. A fallback to "whichever company happens to
+  /// be connected" would file one client's receipts into another client's
+  /// Drive, so only an OWNER of both books can set it. Email is untouched: a
+  /// company still sends as its own mailbox.
+  driveAccountCompanyId String?
 
   /// How this company signs its outgoing documents (SPEC §10).
   ///
@@ -434,7 +447,10 @@ model Company {
   vendorCredits             VendorCredit[]
   reclassifications         Reclassification[]
   classes                   Class[]
+  driveAccount              Company?                   @relation("DriveAccount", fields: [driveAccountCompanyId], references: [id], onDelete: SetNull)
+  filesDriveFor             Company[]                  @relation("DriveAccount")
 
+  @@index([driveAccountCompanyId])
   @@index([organizationId])
 }
 
@@ -1914,12 +1930,12 @@ model ReceiptUpload {
   /// has filed it there. A link, not the copy of record: the bytes this app
   /// reads and attaches to the expense are the ones in its own storage, and a
   /// file somebody deletes in Drive leaves the receipt intact.
-  driveFileId   String?
-  driveViewUrl  String?
-  driveFiledAt  DateTime?
+  driveFileId  String?
+  driveViewUrl String?
+  driveFiledAt DateTime?
   /// Why filing failed, when it did. Kept so a book whose Google connection
   /// has lapsed says so on the row instead of quietly having no link.
-  driveError    String?
+  driveError   String?
 
   /// Set once approved — the expense this became.
   expenseId       String?   @unique

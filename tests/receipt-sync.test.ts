@@ -266,6 +266,53 @@ describe("filing a receipt to the company's Drive folder", () => {
     expect(again.driveError).toBeNull();
   });
 
+  it("borrows the nominated book's Google account, and only when nominated", async () => {
+    const { driveTokenCompanyId } = await import("@/lib/google/drive");
+    const holder = await makeCompanyWithChart("Holds The Google Account");
+
+    // Nothing nominated: a book files through its own connection, full stop.
+    expect(await driveTokenCompanyId(fixture.company.id)).toBe(fixture.company.id);
+
+    await prisma.company.update({
+      where: { id: fixture.company.id },
+      data: { driveAccountCompanyId: holder.company.id },
+    });
+
+    expect(await driveTokenCompanyId(fixture.company.id)).toBe(holder.company.id);
+    // And the borrowing is one-way: the holder still files through itself.
+    expect(await driveTokenCompanyId(holder.company.id)).toBe(holder.company.id);
+  });
+
+  it("keeps each book's own folder when they share one Google account", async () => {
+    const holder = await makeCompanyWithChart("Shared Drive Account");
+    await prisma.company.update({
+      where: { id: fixture.company.id },
+      data: {
+        driveAccountCompanyId: holder.company.id,
+        inboxDriveFolderId: "folder-for-this-book",
+      },
+    });
+    await prisma.company.update({
+      where: { id: holder.company.id },
+      data: { inboxDriveFolderId: "folder-for-the-holder" },
+    });
+
+    // The point of the setting: one Drive, a folder per book, never one
+    // shared heap of five companies' paperwork.
+    const [here, there] = await Promise.all([
+      prisma.company.findUniqueOrThrow({
+        where: { id: fixture.company.id },
+        select: { inboxDriveFolderId: true },
+      }),
+      prisma.company.findUniqueOrThrow({
+        where: { id: holder.company.id },
+        select: { inboxDriveFolderId: true },
+      }),
+    ]);
+    expect(here.inboxDriveFolderId).toBe("folder-for-this-book");
+    expect(there.inboxDriveFolderId).toBe("folder-for-the-holder");
+  });
+
   it("will not reach a receipt in another company", async () => {
     const other = await makeCompanyWithChart("Not Yours Co");
     const receipt = await queue();

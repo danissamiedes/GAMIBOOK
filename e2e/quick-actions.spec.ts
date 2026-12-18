@@ -96,6 +96,22 @@ test("a sales receipt typed in by hand is issued and paid the same day", async (
   // Paid in full on the day, so nothing is left to pay and the payment form
   // that an open invoice would show is not there.
   await expect(page.getByRole("heading", { name: "Record a payment" })).toHaveCount(0);
+
+  // And the section opens on what has been recorded, not on a blank form.
+  await page.goto("/sales-receipts");
+  await expect(page.getByRole("heading", { name: "Sales receipts" })).toBeVisible();
+  const row = page.locator("tbody tr", { hasText: `OR-${stamp}` });
+  await expect(row).toHaveCount(1);
+  await expect(row).toContainText("Cebu Retail Group");
+  await expect(row).toContainText(`Counter sale ${stamp}`);
+  // Two lines on this one, and the row says so rather than listing them.
+  await expect(row).toContainText("and 1 more line");
+  await expect(row).toContainText("1,500.00");
+
+  // The row opens the invoice the receipt posted as — the only document.
+  await row.getByRole("link").first().click();
+  await expect(page).toHaveURL(/\/invoices\/[a-z0-9]+/);
+  await expect(page.getByText(`Counter sale ${stamp}`)).toBeVisible();
 });
 
 test("a customer payment is recorded from the payments screen", async ({ page }) => {

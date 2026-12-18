@@ -4133,3 +4133,29 @@ but a second copy of the table is a second place for the totals to drift.
 **The back button says where it goes.** "All customers" read like a filter on
 the page you were already on. It is "← Back to all customers list" now, on
 customers, vendors and consultants alike, so the three screens read the same.
+
+## Sales receipts have a list of their own
+
+**The section opens on what is in it.** Customers → Sales receipts opened a
+blank form, which answers a question nobody asked on the way in. It is a list
+now, with "New sales receipt" as a button where every other list keeps its
+new. The quick action still goes straight to the form, which is what a quick
+action is for.
+
+**A flag on the invoice, not a reading of its terms.** A receipt is posted as
+an invoice and the payment that settled it, and nothing on the row said which
+invoices those were. `isSalesReceipt` is set by `recordSalesReceipt` — the one
+path the form and the importer both go through — and backfilled onto the
+receipts already in the books from the `Paid on receipt` terms. The terms text
+is still written, because it is what the document says to the customer; it is
+simply no longer what the list reads, so an invoice given those terms by hand
+is not mistaken for a receipt.
+
+**The row opens the invoice.** There is one document, not two. A separate
+receipt page would be a second thing to keep in step with the first, and the
+invoice page already shows the lines, the total and the payment.
+
+**Receipts stay in the Invoices list too.** A receipt is an issued, paid
+invoice and the receivables story is unchanged; the new screen is a narrower
+view of the same documents, not a relocation. A document you could find
+yesterday is still where you looked.

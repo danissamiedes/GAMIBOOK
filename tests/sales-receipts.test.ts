@@ -326,3 +326,35 @@ describe("a receipt split across lines", () => {
     expect(await prisma.invoice.count({ where: { companyId: fixture.company.id } })).toBe(0);
   });
 });
+
+describe("telling a receipt from an invoice", () => {
+  it("marks the invoice a receipt made, and leaves an ordinary invoice alone", async () => {
+    const { invoiceId } = await receipt();
+
+    const made = await prisma.invoice.findUniqueOrThrow({ where: { id: invoiceId } });
+    expect(made.isSalesReceipt).toBe(true);
+    // The terms text is still written, because it is what the document says
+    // to the customer. It is simply no longer what the list reads.
+    expect(made.terms).toBe("Paid on receipt");
+
+    const ordinary = await prisma.invoice.create({
+      data: {
+        companyId: fixture.company.id,
+        customerId,
+        issueDate: JULY,
+        dueDate: JULY,
+        currency: "PHP",
+        terms: "Paid on receipt",
+      },
+    });
+    // Even with the same terms typed onto it: the flag is set by the act of
+    // recording a receipt, not by what the terms happen to say.
+    expect(ordinary.isSalesReceipt).toBe(false);
+
+    const listed = await prisma.invoice.findMany({
+      where: { companyId: fixture.company.id, isSalesReceipt: true },
+      select: { id: true },
+    });
+    expect(listed.map((row) => row.id)).toEqual([invoiceId]);
+  });
+});

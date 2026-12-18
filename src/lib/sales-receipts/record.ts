@@ -170,6 +170,9 @@ export async function recordSalesReceipt(
         fxRate: 1,
         memo: reference ? `Receipt ${reference}` : "Sales receipt",
         terms: "Paid on receipt",
+        // What makes it findable as a receipt rather than as an invoice that
+        // happens to have been paid quickly.
+        isSalesReceipt: true,
         lines: {
           create: lines.map((line) => ({
             lineNumber: line.lineNumber,

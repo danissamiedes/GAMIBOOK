@@ -746,6 +746,11 @@ model Invoice {
   status        InvoiceStatus @default(DRAFT)
   memo          String?
   terms         String?
+  /// A sale paid on the spot (SPEC §8.3), posted as this invoice and the
+  /// payment that settled it the same day. It is still an invoice in every
+  /// other respect — this only says which screen it was recorded on, so the
+  /// receipts can be listed without guessing at the terms text.
+  isSalesReceipt Boolean @default(false)
 
   /// Document-currency figures.
   subtotal   Decimal @default(0) @db.Decimal(18, 2)
@@ -783,6 +788,8 @@ model Invoice {
 
   @@unique([companyId, invoiceNumber])
   @@index([companyId, status])
+  /// The sales receipts list reads this, and nothing else does.
+  @@index([companyId, isSalesReceipt, issueDate])
   /// The aging reports scan by issue date, not by status (SPEC §12.5).
   @@index([companyId, issueDate])
   @@index([companyId, customerId])

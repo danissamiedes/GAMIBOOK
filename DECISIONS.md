@@ -4048,3 +4048,26 @@ total. The posting is amended the same way it always was: reversed and
 rewritten. While fixing that up, the document screen was made to show the
 posting that stands rather than the oldest one — a corrected bill had been
 showing the entry it was corrected away from.
+
+## The expense form stopped asking for a currency
+
+Two boxes — currency and exchange rate — sat on every expense, bill and
+consultant bill, and were set to the company's own currency on all but a
+handful. They are gone from the form. An expense records in the company's base
+currency, which is what it almost always was.
+
+**What was recorded in another currency stays in it.** The pair rides along as
+hidden fields carrying the expense's own currency and rate, so correcting an
+old foreign-currency bill cannot quietly re-post it in the base one and change
+what it cost. The form says so above the lines rather than leaving a typist to
+notice the total is in dollars.
+
+**A foreign bill now needs a journal entry.** That is the cost of this, and it
+is deliberate: the posting service still takes a currency and a rate, and
+imports, recurring templates and conversions still pass them, so nothing in
+the ledger lost the ability — only this form stopped asking a question it was
+answering with the same value every time.
+
+The line editor's description column is the widest of the three now. It is the
+one somebody types a sentence into; the account is a picker and the amount is
+a dozen characters.

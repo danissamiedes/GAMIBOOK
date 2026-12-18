@@ -74,7 +74,19 @@ export function ExpenseForm({
     from: string;
   } | null;
 }) {
-  const currencies = [...new Set([baseCurrency, ...parties.map((party) => party.defaultCurrency)])];
+  /**
+   * What this is recorded in.
+   *
+   * Not a field any more. An expense is in the company's own currency, and
+   * the pair of boxes asking for a currency and a rate was two more things to
+   * tab past on every receipt for a case that does not arise. It still rides
+   * along hidden, because an expense already recorded in another currency has
+   * to be corrected in that currency — re-posting it in the base one would
+   * change what it cost without anybody asking for that.
+   */
+  const currency = editing?.currency ?? baseCurrency;
+  const fxRate = editing?.fxRate ?? "1";
+  const foreign = currency !== baseCurrency;
 
   return (
     <Card>
@@ -114,9 +126,10 @@ export function ExpenseForm({
           <input type="hidden" name="inboxMessageId" value={startingFrom.messageId} />
         ) : null}
 
-        {/* What and when, who, what it was, what it cost, where it lands,
-            then the currency pair. Currency and its rate share a row because
-            both are narrow and always read together. */}
+        <input type="hidden" name="currency" value={currency} />
+        <input type="hidden" name="fxRate" value={fxRate} />
+
+        {/* What and when, who, what it was, where it lands, and what it cost. */}
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Date">
             <Input type="date" name="date" defaultValue={isoDate(editing?.date ?? today())} />
@@ -165,19 +178,6 @@ export function ExpenseForm({
             </Field>
           )}
 
-          <Field label="Currency">
-            <Select name="currency" defaultValue={editing?.currency ?? baseCurrency}>
-              {currencies.map((currency) => (
-                <option key={currency} value={currency}>
-                  {currency}
-                </option>
-              ))}
-            </Select>
-          </Field>
-          <Field label={`Exchange rate (${baseCurrency} per unit)`}>
-            <Input name="fxRate" inputMode="decimal" defaultValue={editing?.fxRate ?? "1"} />
-          </Field>
-
           <div className="sm:col-span-2">
             <Field label="Description">
               <Input
@@ -199,9 +199,18 @@ export function ExpenseForm({
             </p>
             <ExpenseLineEditor
               accounts={accounts}
+              currency={currency}
               defaultAccountId={firstCodingAccount(accounts)}
               initialLines={editing?.lines}
             />
+            {foreign ? (
+              /* Recorded in another currency before this form stopped asking.
+                 Saying so beats a correction that quietly re-rates it. */
+              <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+                This was recorded in {currency} at {fxRate} {baseCurrency} per unit, and the
+                correction keeps both.
+              </p>
+            ) : null}
           </div>
 
           {showFileLink ? (

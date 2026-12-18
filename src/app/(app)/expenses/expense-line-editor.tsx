@@ -27,11 +27,14 @@ export type ExpenseLine = {
  */
 export function ExpenseLineEditor({
   accounts,
+  currency,
   defaultAccountId,
   initialLines,
 }: {
   /** The whole chart, grouped (SPEC §8.2). */
   accounts: AccountGroup[];
+  /** What the document is in. Fixed for the whole form, so the total says it. */
+  currency: string;
   defaultAccountId?: string;
   /** The lines this expense already has, when correcting one. */
   initialLines?: ExpenseLine[];
@@ -68,12 +71,21 @@ export function ExpenseLineEditor({
   return (
     <div className="space-y-3">
       <div className="overflow-x-auto" {...gridProps}>
-        <table className="w-full min-w-[640px] text-sm">
+        {/* Fixed layout, and the description is the widest of the three: it
+            is the column somebody types a sentence into, while the account is
+            a picker and the amount is a dozen characters at most. */}
+        <table className="w-full min-w-[640px] table-fixed text-sm">
+          <colgroup>
+            <col className="w-[44%]" />
+            <col className="w-[30%]" />
+            <col className="w-[18%]" />
+            <col className="w-[8%]" />
+          </colgroup>
           <thead>
             <tr className="text-left text-xs uppercase tracking-wide text-slate-500">
               <th className="pb-2">Description</th>
               <th className="pb-2">Account</th>
-              <th className="pb-2 w-40 pr-2 text-right">Amount</th>
+              <th className="pb-2 pr-2 text-right">Amount</th>
               <th />
             </tr>
           </thead>
@@ -142,11 +154,8 @@ export function ExpenseLineEditor({
                   Add line
                 </Button>
               </td>
-              {/* No currency on the total: the currency is a field on this
-                  same form and can still be changed, so a code printed here
-                  would be a claim the form cannot keep. */}
               <td className="pt-2 pr-2 text-right font-semibold tabular-nums">
-                Total {fmt(total)}
+                {currency} {fmt(total)}
               </td>
               <td />
             </tr>

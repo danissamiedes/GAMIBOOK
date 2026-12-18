@@ -712,12 +712,14 @@ model Class {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  company            Company             @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  journalLines       JournalLine[]
-  invoiceLines       InvoiceLine[]
-  expenseLines       ExpenseLine[]
-  purchaseOrderLines PurchaseOrderLine[]
-  salesOrderLines    SalesOrderLine[]
+  company                Company                 @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  journalLines           JournalLine[]
+  invoiceLines           InvoiceLine[]
+  expenseLines           ExpenseLine[]
+  purchaseOrderLines     PurchaseOrderLine[]
+  salesOrderLines        SalesOrderLine[]
+  recurringInvoiceLines  RecurringInvoiceLine[]
+  recurringBillTemplates RecurringBillTemplate[]
 
   @@unique([companyId, name])
   @@index([companyId, isActive])
@@ -1529,12 +1531,17 @@ model RecurringInvoiceLine {
   rate            Decimal @db.Decimal(18, 6)
   incomeAccountId String
   taxRateId       String?
+  /// Optional (SPEC §12.1 extension). Copied onto every invoice this template
+  /// writes, so a retainer billed to a branch stays billed to that branch.
+  classId         String?
 
   template RecurringInvoiceTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
   item     Item?                    @relation(fields: [itemId], references: [id])
   taxRate  TaxRate?                 @relation(fields: [taxRateId], references: [id])
+  class    Class?                   @relation(fields: [classId], references: [id])
 
   @@unique([templateId, lineNumber])
+  @@index([classId])
 }
 
 /// One row per (template, scheduled date). The unique constraint is the
@@ -1609,6 +1616,10 @@ model RecurringBillTemplate {
   paymentTermsDays Int     @default(30)
   description      String
   reference        String?
+  /// Optional (SPEC §12.1 extension). On the header rather than on lines
+  /// because this template has no lines: it writes one cost on one account,
+  /// and the class belongs with that account.
+  classId          String?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -1617,9 +1628,11 @@ model RecurringBillTemplate {
   vendor         Vendor?            @relation(fields: [vendorId], references: [id])
   expenseAccount Account            @relation("RecurringBillExpenseAccount", fields: [expenseAccountId], references: [id])
   paymentAccount Account?           @relation("RecurringBillPaymentAccount", fields: [paymentAccountId], references: [id])
+  class          Class?             @relation(fields: [classId], references: [id])
   runs           RecurringBillRun[]
 
   @@index([companyId, nextRunDate])
+  @@index([classId])
 }
 
 /// One firing of a template. The (templateId, scheduledDate) unique row is the

@@ -173,6 +173,10 @@ export async function generateBillOccurrence(options: {
       fxRate: template.fxRate,
       amount: template.amount,
       expenseAccountId: template.expenseAccountId,
+      // The template's class, on the one line it writes. Without it every
+      // recurring cost in a classified book lands in Unclassified, which is
+      // precisely the figure a class report is asked about.
+      classId: template.classId,
       paymentAccountId: template.kind === "DIRECT" ? template.paymentAccountId : null,
       dueDate:
         template.kind === "BILL"

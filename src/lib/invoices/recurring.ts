@@ -216,6 +216,10 @@ export async function generateOccurrence(options: {
               amount: line.quantity.times(line.rate).toDecimalPlaces(2),
               incomeAccountId: line.incomeAccountId,
               taxRateId: line.taxRateId,
+              // The template's coding is the invoice's, class included: a
+              // retainer billed to a branch stays billed to that branch every
+              // month without anyone re-typing it.
+              classId: line.classId,
             })),
           },
         },

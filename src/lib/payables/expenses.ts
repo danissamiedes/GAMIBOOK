@@ -83,6 +83,8 @@ export async function recordExpense(input: {
   amount?: Prisma.Decimal.Value;
   /** The account, when there is one line. Ignored when `lines` are given. */
   expenseAccountId?: string;
+  /** The class for that one line. Ignored when `lines` are given. */
+  classId?: string | null;
   /** What the cost is split across (SPEC §8.2). One line is the common case. */
   lines?: ExpenseLineInput[];
   /** Required for DIRECT, ignored for BILL. */
@@ -130,6 +132,7 @@ export async function recordExpense(input: {
       lines: input.lines,
       expenseAccountId: input.expenseAccountId,
       amount: input.amount,
+      classId: input.classId,
       fxRate,
     });
     const { amount, baseAmount } = split;
@@ -300,6 +303,8 @@ export async function updateExpense(input: {
   amount?: Prisma.Decimal.Value;
   /** The account, when there is one line. Ignored when `lines` are given. */
   expenseAccountId?: string;
+  /** The class for that one line. Ignored when `lines` are given. */
+  classId?: string | null;
   /** What the cost is split across. Replaces whatever the expense had. */
   lines?: ExpenseLineInput[];
   paymentAccountId?: string | null;
@@ -361,6 +366,7 @@ export async function updateExpense(input: {
       lines: input.lines,
       expenseAccountId: input.expenseAccountId,
       amount: input.amount,
+      classId: input.classId,
       fxRate,
     });
     const { amount, baseAmount } = split;

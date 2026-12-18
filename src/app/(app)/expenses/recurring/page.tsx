@@ -19,6 +19,7 @@ import { formatMoney } from "@/lib/currency";
 import { withParentNames } from "@/lib/ledger/account-tree";
 import { AccountOptions } from "@/components/account-options";
 import { codingAccounts } from "@/lib/ledger/coding-accounts";
+import { classesForDocument, classLabel, readClassId } from "@/lib/classes/classes";
 import {
   Alert,
   Button,
@@ -104,6 +105,7 @@ function readForm(formData: FormData, back: string, baseCurrency: string) {
     description,
     reference: String(formData.get("reference") || "").trim() || null,
     expenseAccountId,
+    classId: String(formData.get("classId") || "") || null,
     paymentAccountId,
     frequency,
     startDate: startDate!,
@@ -142,12 +144,15 @@ export default async function RecurringBillsPage({
   const scope = await sectionScope("VENDORS");
   const params = await searchParams;
 
-  const [company, templates, vendors, accounts, paymentAccounts, upcoming] =
+  const [company, templates, vendors, accounts, paymentAccounts, upcoming, classes] =
     await Promise.all([
       prisma.company.findFirstOrThrow({ where: { id: scope.companyId } }),
       prisma.recurringBillTemplate.findMany({
         where: scope.where,
-        include: { vendor: { select: { name: true } } },
+        include: {
+          vendor: { select: { name: true } },
+          class: { select: { name: true, code: true } },
+        },
         orderBy: [{ isPaused: "asc" }, { nextRunDate: "asc" }],
       }),
       prisma.vendor.findMany({
@@ -162,6 +167,16 @@ export default async function RecurringBillsPage({
         orderBy: { code: "asc" },
       }).then((rows) => withParentNames(scope.companyId, rows)),
       upcomingBills({ companyId: scope.companyId, from: today(), days: 30 }),
+      // Any class a template already carries stays on offer even once retired,
+      // so editing one cannot quietly drop it.
+      prisma.recurringBillTemplate
+        .findMany({ where: scope.where, select: { classId: true } })
+        .then((rows) =>
+          classesForDocument(
+            scope.companyId,
+            rows.map((row) => row.classId),
+          ),
+        ),
     ]);
 
   const editing = params.edit
@@ -210,6 +225,7 @@ export default async function RecurringBillsPage({
         paymentTermsDays: form.paymentTermsDays,
         description: form.description,
         reference: form.reference,
+        classId: await readClassId(inner.companyId, form.classId),
       },
     });
 
@@ -268,6 +284,7 @@ export default async function RecurringBillsPage({
         paymentTermsDays: form.paymentTermsDays,
         description: form.description,
         reference: form.reference,
+        classId: await readClassId(inner.companyId, form.classId),
       },
     });
 
@@ -446,6 +463,9 @@ export default async function RecurringBillsPage({
                             {template.occurrenceLimit
                               ? ` · ${template.occurrenceCount}/${template.occurrenceLimit} recorded`
                               : ""}
+                            {/* What it is coded to, where the edit form is a
+                                click away rather than open. */}
+                            {template.class ? ` · ${classLabel(template.class)}` : ""}
                           </div>
                           {unusable ? (
                             // Said here rather than left to fail at 06:00, when
@@ -562,7 +582,20 @@ export default async function RecurringBillsPage({
           <h2 className="mb-3 text-sm font-semibold">
             {editing ? `Edit ${editing.name}` : "New recurring bill"}
           </h2>
-          <form action={editing ? save : create} className="space-y-4">
+          {/* Keyed by which template is being edited.
+              The fields here are uncontrolled — `defaultValue` and nothing
+              more — and without a key React reuses the same DOM nodes when
+              the page navigates from "new" to a template, or from one
+              template to another. The inputs reset because their value
+              attribute changes; a <select> does not, so the account picker
+              kept whatever was chosen before and saving without touching it
+              silently recoded the template. Rebuilding the form is the
+              one-word fix, and it covers the class picker beside it. */}
+          <form
+            key={editing?.id ?? "new"}
+            action={editing ? save : create}
+            className="space-y-4"
+          >
             {editing ? <input type="hidden" name="templateId" value={editing.id} /> : null}
 
             <Field label="Name" hint="What this is, in the list — “Office rent”, not a number.">
@@ -622,6 +655,21 @@ export default async function RecurringBillsPage({
                 <AccountOptions groups={accounts} />
               </Select>
             </Field>
+
+            {/* One cost on one account, so one class for the lot — and only
+                when the book has any. */}
+            {classes.length > 0 ? (
+              <Field label="Class" hint="Optional. Carried onto every bill this writes.">
+                <Select name="classId" defaultValue={editing?.classId ?? ""}>
+                  <option value="">None</option>
+                  {classes.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {classLabel(item)}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+            ) : null}
 
             {(editKind ?? "BILL") === "DIRECT" ? (
               <Field label="Paid from">

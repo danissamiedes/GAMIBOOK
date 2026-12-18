@@ -97,3 +97,57 @@ test("a class is opened, coded to, and read back off the report", async ({ page 
   const plainRow = page.locator("tbody tr").filter({ hasText: "Net income" }).first();
   expect(figures(await plainRow.innerText())[0]).toBeCloseTo(byClassTotal, 2);
 });
+
+/**
+ * A recurring template's own coding, and the bug that only a browser finds.
+ *
+ * This page renders one form for both "new" and "edit", and its fields are
+ * uncontrolled. Without a key on the form React reuses the same DOM nodes
+ * across a client-side navigation: the text inputs reset, because their value
+ * attribute changes, but a `<select>` does not — so clicking Edit kept
+ * whatever account and class had been chosen before, and saving without
+ * touching either silently recoded the template. Nothing server-side can see
+ * that, which is why it is tested here.
+ */
+test("a recurring bill template keeps its class, and Edit opens on it", async ({ page }) => {
+  await signIn(page, "owner@example.com");
+
+  const name = `E2E rent ${STAMP}`;
+  await page.goto("/classes");
+  const existing = page.getByRole("link", { name: CLASS_NAME });
+  if ((await existing.count()) === 0) {
+    await page.getByLabel(/^name/i).fill(CLASS_NAME);
+    await page.locator("input[name='code']").fill(CLASS_CODE);
+    await page.getByRole("button", { name: /add class/i }).click();
+    await expect(existing).toBeVisible();
+  }
+
+  await page.goto("/expenses/recurring");
+  const classPicker = page.locator("select[name='classId']");
+  await expect(classPicker).toBeVisible();
+
+  await page.locator("input[name='name']").fill(name);
+  await page.locator("input[name='startDate']").fill("2027-01-01");
+  await page.locator("input[name='amount']").fill("4321.00");
+  await page.locator("input[name='description']").fill(`Rent ${STAMP}`);
+  await page.locator("input[name='reference']").fill(`E2E-RENT-${STAMP}`);
+  await page.locator("select[name='vendorId']").selectOption({ index: 1 });
+  const account = page.locator("select[name='expenseAccountId']");
+  // The second account in the chart, so it is not whatever the form opens on.
+  await account.selectOption({ index: 1 });
+  const chosenAccount = await account.locator("option:checked").innerText();
+  await classPicker.selectOption({ label: LABEL });
+  await page.getByRole("button", { name: /^save$/i }).first().click();
+  await expect(page).toHaveURL(/saved=1/);
+
+  // The list says what it is coded to, without opening anything.
+  const row = page.locator("tbody tr").filter({ hasText: name }).first();
+  await expect(row).toContainText(LABEL);
+
+  // ---- And Edit opens on that coding, not on the blank form's -----------
+  await row.getByRole("link", { name: /edit/i }).click();
+  await expect(page).toHaveURL(/edit=/);
+  await expect(page.locator("input[name='name']")).toHaveValue(name);
+  await expect(account.locator("option:checked")).toHaveText(chosenAccount);
+  await expect(classPicker.locator("option:checked")).toHaveText(LABEL);
+});

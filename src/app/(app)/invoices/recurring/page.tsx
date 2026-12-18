@@ -17,6 +17,7 @@ import { formatAccountingDate, isoDate, parseAccountingDate, today } from "@/lib
 import { formatMoney } from "@/lib/currency";
 import { DocumentLineEditor } from "@/components/document-line-editor";
 import { codingAccounts } from "@/lib/ledger/coding-accounts";
+import { activeClasses, classIdsFromForm, classLabel } from "@/lib/classes/classes";
 import {
   Alert,
   Button,
@@ -51,6 +52,19 @@ const FREQUENCY_LABELS = Object.fromEntries(
  * in, because an invoice that posts revenue and reaches a customer without
  * anyone reading it is a different kind of mistake from a wrong draft.
  */
+/** The distinct classes a template's lines carry, named as the pickers name them. */
+function classesOn(
+  lines: { class: { name: string; code: string | null } | null }[],
+): string[] {
+  return [
+    ...new Set(
+      lines
+        .map((line) => (line.class ? classLabel(line.class) : null))
+        .filter((label): label is string => Boolean(label)),
+    ),
+  ];
+}
+
 export default async function RecurringInvoicesPage({
   searchParams,
 }: {
@@ -64,12 +78,15 @@ export default async function RecurringInvoicesPage({
   const scope = await sectionScope("SALES");
   const params = await searchParams;
 
-  const [company, templates, customers, accounts, upcoming] = await Promise.all(
+  const [company, templates, customers, accounts, upcoming, classes] = await Promise.all(
     [
       prisma.company.findFirstOrThrow({ where: { id: scope.companyId } }),
       prisma.recurringInvoiceTemplate.findMany({
         where: scope.where,
-        include: { customer: { select: { name: true } }, lines: true },
+        include: {
+          customer: { select: { name: true } },
+          lines: { include: { class: { select: { name: true, code: true } } } },
+        },
         orderBy: [{ isPaused: "asc" }, { nextRunDate: "asc" }],
       }),
       prisma.customer.findMany({
@@ -82,6 +99,7 @@ export default async function RecurringInvoicesPage({
         from: today(),
         days: 30,
       }),
+      activeClasses(scope.companyId),
     ],
   );
 
@@ -106,6 +124,7 @@ export default async function RecurringInvoicesPage({
     if (!startDate) failTo(back, "Give the schedule a start date");
 
     const lineCount = Number(formData.get("lineCount") ?? 0);
+    const classIds = await classIdsFromForm(inner.companyId, formData, lineCount);
     const lines = [];
     for (let index = 0; index < lineCount; index += 1) {
       const description = String(
@@ -125,6 +144,7 @@ export default async function RecurringInvoicesPage({
         quantity: quantity.toFixed(4),
         rate: rate.toFixed(6),
         incomeAccountId,
+        classId: classIds[index],
       });
     }
     if (lines.length === 0) failTo(back, "A template needs at least one line");
@@ -324,6 +344,12 @@ export default async function RecurringInvoicesPage({
                               .toFixed(2),
                             template.currency,
                           )}
+                          {/* The only place a template's coding is visible
+                              without opening a form, so the class belongs
+                              here — including a retired one it still holds. */}
+                          {classesOn(template.lines).length > 0
+                            ? ` · ${classesOn(template.lines).join(", ")}`
+                            : ""}
                           {template.occurrenceLimit
                             ? ` · ${template.occurrenceCount}/${template.occurrenceLimit} issued`
                             : ""}
@@ -521,6 +547,7 @@ export default async function RecurringInvoicesPage({
                 </p>
                 <DocumentLineEditor
                   accounts={accounts}
+                  classes={classes}
                   accountLabel="Account"
                   currency={company.baseCurrency}
                 />

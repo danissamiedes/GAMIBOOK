@@ -61,13 +61,25 @@ export function readExpenseLines(input: {
   lines?: ExpenseLineInput[] | null;
   expenseAccountId?: string | null;
   amount?: Prisma.Decimal.Value | null;
+  /**
+   * The class for the one line made out of `expenseAccountId` and `amount`.
+   * Ignored when `lines` are given, because those carry their own — a caller
+   * that passes both is describing the lines, not the header.
+   */
+  classId?: string | null;
   fxRate: Money;
 }): ResolvedExpenseLines {
   const given: ExpenseLineInput[] =
     input.lines && input.lines.length > 0
       ? input.lines
       : input.expenseAccountId
-        ? [{ accountId: input.expenseAccountId, amount: input.amount ?? 0 }]
+        ? [
+            {
+              accountId: input.expenseAccountId,
+              amount: input.amount ?? 0,
+              classId: input.classId ?? null,
+            },
+          ]
         : [];
 
   if (given.length === 0) throw new PostingError("An expense needs at least one line");

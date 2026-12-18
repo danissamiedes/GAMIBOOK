@@ -4294,6 +4294,34 @@ filter on transaction detail; `class=none` is the Unclassified column, which is
 a filter in its own right rather than the absence of one. A figure you cannot
 open is a figure people stop trusting.
 
-**Not on the recurring templates, yet.** A recurring invoice or bill template
-has no class, so the documents it produces land in Unclassified. The six
-documents asked for carry it; that gap is named here rather than guessed at.
+**The recurring templates carry it too.** A monthly retainer or a rent bill is
+the same document on a schedule, and a template with no class would have put
+every recurring figure in a classified book into Unclassified — precisely the
+figure a class report is asked about. The invoice template carries one per
+line, as an invoice does; the bill template carries one on its header, because
+it has no lines at all — it writes one cost on one account, and the class
+belongs with that account.
+
+**`readExpenseLines` takes the header's class, not just the header's account.**
+Several callers describe one cost with an account and an amount rather than an
+array — the bill scheduler, the importers, the receipt inbox — and the one line
+it builds for them now takes a class the same way it takes the account. One
+place, so none of those callers grows its own version. A caller that passes
+`lines` is describing the lines, and those carry their own.
+
+**A template's class is visible without opening a form.** Both lists put it in
+the row's summary line, beside the line count or the terms. The invoice
+template has no edit screen at all, so the list is the only place its coding
+can be read; the bill template's form is a click away, which is one click too
+many to answer "which branch is this rent on".
+
+**The one bug this turned up: a form shared by "new" and "edit".** The
+recurring bills page renders one form for both, and its fields are
+uncontrolled. Without a key on the form React reuses the same DOM nodes across
+a client-side navigation — the text inputs reset because their value attribute
+changes, a `<select>` does not. So clicking Edit kept whatever account had been
+chosen on the blank form, and saving without touching it silently recoded the
+template. The class picker inherited the same defect the moment it was added.
+`key={editing?.id ?? "new"}` rebuilds the form and fixes both. Nothing
+server-side can see this, so the regression test is an e2e one, and it was
+checked against the unfixed page before being kept.

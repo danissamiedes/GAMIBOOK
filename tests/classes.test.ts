@@ -3,6 +3,8 @@ import { createClass, updateClass, classUsage, classLabel } from "@/lib/classes/
 import { postJournalEntry, reverseJournalEntry } from "@/lib/ledger/post";
 import { recordExpense, updateExpense } from "@/lib/payables/expenses";
 import { recordSalesReceipt } from "@/lib/sales-receipts/record";
+import { generateOccurrence } from "@/lib/invoices/recurring";
+import { generateBillOccurrence } from "@/lib/payables/recurring-bills";
 import { profitAndLoss } from "@/lib/reports/profit-loss";
 import { profitAndLossByClass } from "@/lib/reports/profit-loss-by-class";
 import { PostingError } from "@/lib/errors";
@@ -461,5 +463,128 @@ describe("documents carry it to the ledger", () => {
     // And the receivable and the cash that settled it carry no class.
     const statement = await plain();
     expect(built.income.total.toFixed(2)).toBe(statement.income.toFixed(2));
+  });
+});
+
+describe("a recurring template carries it to what it writes", () => {
+  it("copies the invoice template's class onto the invoice it generates", async () => {
+    const ceb = await cebu();
+    const customer = await makeCustomer(fixture.company.id, { name: "RETAINER CLIENT" });
+
+    const template = await prisma.recurringInvoiceTemplate.create({
+      data: {
+        companyId: fixture.company.id,
+        customerId: customer.id,
+        name: "Monthly retainer",
+        frequency: "MONTHLY",
+        dayOfMonth: 1,
+        startDate: JUNE,
+        nextRunDate: JUNE,
+        currency: "PHP",
+        paymentTermsDays: 30,
+        // AUTO_SEND so it issues and posts; a draft reaches no ledger and
+        // therefore no report.
+        mode: "AUTO_SEND",
+        lines: {
+          create: [
+            {
+              lineNumber: 1,
+              description: "Retainer",
+              quantity: "1",
+              rate: "25000.00",
+              incomeAccountId: fixture.code("4000").id,
+              classId: ceb.id,
+            },
+          ],
+        },
+      },
+    });
+
+    const result = await generateOccurrence({ templateId: template.id, scheduledDate: JUNE });
+    expect(result.status).toBe("ISSUED");
+
+    const lines = await prisma.invoiceLine.findMany({
+      where: { invoiceId: result.invoiceId! },
+    });
+    expect(lines[0].classId).toBe(ceb.id);
+
+    const built = await report();
+    expect(built.columns.map((column) => column.label)).toEqual(["CEB — Cebu branch"]);
+    expect(built.income.columns[0].toFixed(2)).toBe("25000.00");
+    // And nothing is left over in Unclassified: a generated invoice is as
+    // classified as a typed one.
+    const statement = await plain();
+    expect(built.income.total.toFixed(2)).toBe(statement.income.toFixed(2));
+  });
+
+  it("copies the bill template's class onto the bill it records", async () => {
+    const mnl = await manila();
+    const vendor = await makeVendor(fixture.company.id);
+
+    const template = await prisma.recurringBillTemplate.create({
+      data: {
+        companyId: fixture.company.id,
+        vendorId: vendor.id,
+        name: "Office rent",
+        kind: "BILL",
+        frequency: "MONTHLY",
+        dayOfMonth: 1,
+        startDate: JUNE,
+        nextRunDate: JUNE,
+        currency: "PHP",
+        amount: "18000.00",
+        expenseAccountId: fixture.code("6000").id,
+        paymentTermsDays: 15,
+        description: "Office rent",
+        reference: "RENT-JUNE",
+        classId: mnl.id,
+      },
+    });
+
+    const result = await generateBillOccurrence({ templateId: template.id, scheduledDate: JUNE });
+    expect(result.status).toBe("RECORDED");
+
+    const expense = await prisma.expense.findFirstOrThrow({
+      where: { companyId: fixture.company.id },
+      include: { lines: true },
+    });
+    expect(expense.lines[0].classId).toBe(mnl.id);
+
+    const built = await report();
+    expect(built.columns.map((column) => column.label)).toEqual(["MNL — Manila branch"]);
+    expect(built.expenses.columns[0].toFixed(2)).toBe("18000.00");
+  });
+
+  it("leaves a template with no class exactly where it was", async () => {
+    await cebu();
+    const vendor = await makeVendor(fixture.company.id);
+
+    const template = await prisma.recurringBillTemplate.create({
+      data: {
+        companyId: fixture.company.id,
+        vendorId: vendor.id,
+        name: "Internet",
+        kind: "BILL",
+        frequency: "MONTHLY",
+        dayOfMonth: 1,
+        startDate: JUNE,
+        nextRunDate: JUNE,
+        currency: "PHP",
+        amount: "2500.00",
+        expenseAccountId: fixture.code("6000").id,
+        paymentTermsDays: 15,
+        description: "Internet",
+        reference: "PLDT-JUNE",
+      },
+    });
+
+    const result = await generateBillOccurrence({ templateId: template.id, scheduledDate: JUNE });
+    expect(result.status).toBe("RECORDED");
+
+    const built = await report();
+    // Cebu has nothing in the period, so it earns no column; the cost is
+    // Unclassified, counted rather than dropped.
+    expect(built.columns.map((column) => column.classId)).toEqual([null]);
+    expect(built.expenses.columns[0].toFixed(2)).toBe("2500.00");
   });
 });

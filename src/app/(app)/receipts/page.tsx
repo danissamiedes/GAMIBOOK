@@ -141,7 +141,14 @@ export default async function ReceiptsPage({
       .filter((row) => statuses.includes(row.status))
       .reduce((total, row) => total + row._count._all, 0);
 
-  const open = params.open ? (receipts.find((r) => r.id === params.open) ?? null) : null;
+  // The row being reviewed, and what was suggested for it. Only ever one of
+  // the ones waiting: an approved receipt is already an expense and a rejected
+  // one is out of the queue, so neither opens a form.
+  const open =
+    params.open && view === "review"
+      ? (receipts.find((r) => r.id === params.open) ?? null)
+      : null;
+  const openSuggestion = open ? suggestions.get(open.id) : undefined;
   const reads = readerConfigured();
   // Only worth mentioning when reading is on and a photo slipped through
   // unread; with reading off, every photo is "unread" and saying so is noise.
@@ -366,6 +373,221 @@ export default async function ReceiptsPage({
           dismiss={dismissForwarded}
           restore={restoreForwarded}
         />
+      ) : open ? (
+      // Reviewing one receipt: the file on the left, the expense it is about
+      // to become on the right, on one screen. The list steps aside rather
+      // than squeezing a photograph into a third of the width — a figure you
+      // cannot read is the whole reason this screen exists.
+      <div className="mt-4 grid gap-6 lg:grid-cols-2">
+        <Card>
+          <div className="mb-3 flex items-center justify-between gap-3">
+            <h2 className="truncate text-sm font-semibold" title={open.filename}>
+              {open.filename}
+            </h2>
+            <div className="flex shrink-0 gap-3 text-xs">
+              <Link href={`/receipts/${open.id}/image`} target="_blank" className="underline">
+                Full size
+              </Link>
+              {open.driveViewUrl ? (
+                <Link
+                  href={open.driveViewUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="underline"
+                >
+                  Drive
+                </Link>
+              ) : null}
+            </div>
+          </div>
+          {/* Sticky, so a long form scrolls past a photograph that stays put.
+              A PDF goes in a frame because the browser already knows how to
+              page through one; an image goes in an img, because a frame round
+              a JPEG only adds a scrollbar. */}
+          <div className="lg:sticky lg:top-4">
+            {open.mimeType === "application/pdf" ? (
+              <iframe
+                src={`/receipts/${open.id}/image`}
+                title={open.filename}
+                className="h-[72vh] w-full rounded-md border border-slate-200 bg-white dark:border-slate-800"
+              />
+            ) : (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={`/receipts/${open.id}/image`}
+                alt={`Receipt: ${open.filename}`}
+                className="max-h-[72vh] w-full rounded-md border border-slate-200 bg-white object-contain dark:border-slate-800"
+              />
+            )}
+          </div>
+        </Card>
+
+        <Card>
+          <div className="mb-3 flex items-center justify-between gap-3">
+            <h2 className="text-sm font-semibold">Record this as an expense</h2>
+            <Link className="text-xs underline" href="/receipts">
+              ← Back to the queue
+            </Link>
+          </div>
+                    {/* What the suggestion is and why, in one sentence, so
+                        a wrong one is obvious before it is saved. */}
+                    {openSuggestion?.vendorName ? (
+                      <p className="mb-3 rounded-md bg-slate-50 px-3 py-2 text-xs text-slate-600 dark:bg-slate-800/60 dark:text-slate-300">
+                        Matched to <strong>{openSuggestion.vendorName}</strong>
+                        {openSuggestion.match === "contains" ? " (by part of the name)" : ""}
+                        {openSuggestion.accountLabel ? (
+                          <>
+                            , last coded to <strong>{openSuggestion.accountLabel}</strong>
+                            {openSuggestion.lastUsedOn
+                              ? ` on ${formatAccountingDate(openSuggestion.lastUsedOn)}`
+                              : ""}
+                            . Change anything below before recording.
+                          </>
+                        ) : (
+                          <>. No direct expense for them yet, so the account is yours to pick.</>
+                        )}
+                      </p>
+                    ) : null}
+                    <form action={approve} className="space-y-3">
+                      <input type="hidden" name="receiptId" value={open.id} />
+                      {/* Two columns, read across: what it is and when,
+                          who and when it is due, the reference pair, then
+                          the figures, then the currency pair. */}
+                      <div className="grid gap-3 xl:grid-cols-2">
+                        <Field label="Record as">
+                          <Select name="kind" defaultValue="DIRECT">
+                            <option value="DIRECT">Direct expense — already paid</option>
+                            <option value="BILL">Bill — owed, pay later</option>
+                          </Select>
+                        </Field>
+                        <Field label="Date">
+                          <Input
+                            type="date"
+                            name="date"
+                            defaultValue={isoDate(open.readDate ?? today())}
+                          />
+                        </Field>
+                        <Field label="Vendor" hint="Required for a bill.">
+                          <Select name="vendorId" defaultValue={openSuggestion?.vendorId ?? ""}>
+                            <option value="">None</option>
+                            {vendors.map((vendor) => (
+                              <option key={vendor.id} value={vendor.id}>
+                                {vendor.name}
+                              </option>
+                            ))}
+                          </Select>
+                        </Field>
+                        <Field label="Due date" hint="Used for a bill.">
+                          <Input type="date" name="dueDate" />
+                        </Field>
+                        <Field label="Reference">
+                          <Input name="reference" />
+                        </Field>
+                        <Field label="Paid from" hint="Used for a direct expense.">
+                          {/* The account this vendor's last direct expense
+                              was paid from, falling back to the first cash
+                              or card account in the chart. */}
+                          <Select
+                            name="paymentAccountId"
+                            defaultValue={
+                              openSuggestion?.paymentAccountId ?? paymentAccounts[0]?.id
+                            }
+                          >
+                            {paymentAccounts.map((account) => (
+                              <option key={account.id} value={account.id}>
+                                {account.code} — {account.name}
+                              </option>
+                            ))}
+                          </Select>
+                        </Field>
+                        <Field label="Description">
+                          <Input
+                            name="description"
+                            required
+                            defaultValue={
+                              open.readDescription ?? open.readVendorName ?? ""
+                            }
+                          />
+                        </Field>
+                        <Field label="Amount">
+                          <Input
+                            name="amount"
+                            inputMode="decimal"
+                            required
+                            defaultValue={
+                              open.readAmount ? money(open.readAmount).toFixed(2) : ""
+                            }
+                          />
+                        </Field>
+                        <Field label="Account">
+                          <Select
+                            name="expenseAccountId"
+                            defaultValue={
+                              openSuggestion?.expenseAccountId ?? firstCodingAccount(accounts)
+                            }
+                            required
+                          >
+                            <AccountOptions groups={accounts} />
+                          </Select>
+                        </Field>
+                        <Field
+                          label="File link"
+                          hint={
+                            open.driveViewUrl
+                              ? "The copy filed to this company's Drive folder. It becomes a click-through on the expense."
+                              : "Optional. Paste a Google Drive link and it becomes a click-through on the expense."
+                          }
+                        >
+                          <Input
+                            name="fileUrl"
+                            type="url"
+                            inputMode="url"
+                            placeholder="https://drive.google.com/…"
+                            defaultValue={open.driveViewUrl ?? ""}
+                          />
+                        </Field>
+                        <Field label="Currency">
+                          <Select
+                            name="currency"
+                            defaultValue={open.readCurrency ?? company.baseCurrency}
+                          >
+                            {SUPPORTED_CURRENCIES.map((currency) => (
+                              <option key={currency.code} value={currency.code}>
+                                {currency.code}
+                              </option>
+                            ))}
+                          </Select>
+                        </Field>
+                        <Field label={`Exchange rate (${company.baseCurrency} per unit)`}>
+                          <Input name="fxRate" inputMode="decimal" defaultValue="1" />
+                        </Field>
+                        {/* Last cell of the right column, so the button
+                            lands under the figures it commits rather than
+                            under the whole form. */}
+                        <div className="flex flex-col items-end xl:col-start-2">
+                          <Button type="submit">Record</Button>
+                          <p className="mt-1 text-xs text-slate-500">
+                            Records the expense and posts it. The file is
+                            attached, and the Drive link travels with it.
+                          </p>
+                        </div>
+                      </div>
+                    </form>
+
+                    <form action={dismiss} className="mt-3 flex items-end gap-2">
+                      <input type="hidden" name="receiptId" value={open.id} />
+                      <div className="flex-1">
+                        <Field label="Not an expense?">
+                          <Input name="reason" placeholder="Reason, optional" />
+                        </Field>
+                      </div>
+                      <Button variant="secondary" type="submit">
+                        Reject
+                      </Button>
+                    </form>
+
+        </Card>
+      </div>
       ) : (
       <div className="mt-4 grid gap-6 lg:grid-cols-[2fr_1fr]">
         <Card>
@@ -428,7 +650,6 @@ export default async function ReceiptsPage({
           ) : (
             <ul className="space-y-2">
               {receipts.map((receipt) => {
-                const isOpen = open?.id === receipt.id;
                 const suggestion = suggestions.get(receipt.id);
                 const lowConfidence =
                   receipt.readConfidence !== null && money(receipt.readConfidence).lessThan("0.6");
@@ -498,6 +719,14 @@ export default async function ReceiptsPage({
                             Not filed to Drive — {receipt.driveError}
                           </div>
                         ) : null}
+                        {/* The suggestion, in the list, so a queue of twenty
+                            can be scanned for the odd one out before any of
+                            them is opened. */}
+                        {view === "review" && suggestion?.accountLabel ? (
+                          <div className="mt-1 text-xs text-slate-500">
+                            Suggested: {suggestion.vendorName} → {suggestion.accountLabel}
+                          </div>
+                        ) : null}
                         {view === "accepted" && receipt.expense ? (
                           <div className="mt-1 text-xs text-emerald-700 dark:text-emerald-400">
                             Recorded as {receipt.expense.reference ?? receipt.expense.description}
@@ -552,176 +781,16 @@ export default async function ReceiptsPage({
                               </form>
                             ) : null}
                             <Link
-                              href={isOpen ? "/receipts" : `/receipts?open=${receipt.id}`}
+                              href={`/receipts?open=${receipt.id}`}
                               className="inline-flex h-9 items-center rounded-md px-3 text-sm font-medium text-slate-600 hover:bg-brand-50 hover:text-brand-700 dark:text-slate-300 dark:hover:bg-slate-800"
                             >
-                              {isOpen ? "Close" : "Enter"}
+                              Review
                             </Link>
                           </>
                         )}
                       </div>
                     </div>
 
-                    {isOpen ? (
-                      <div className="border-t border-slate-200 p-3 dark:border-slate-800">
-                        {/* What the suggestion is and why, in one sentence, so
-                            a wrong one is obvious before it is saved. */}
-                        {suggestion?.vendorName ? (
-                          <p className="mb-3 rounded-md bg-slate-50 px-3 py-2 text-xs text-slate-600 dark:bg-slate-800/60 dark:text-slate-300">
-                            Matched to <strong>{suggestion.vendorName}</strong>
-                            {suggestion.match === "contains" ? " (by part of the name)" : ""}
-                            {suggestion.accountLabel ? (
-                              <>
-                                , last coded to <strong>{suggestion.accountLabel}</strong>
-                                {suggestion.lastUsedOn
-                                  ? ` on ${formatAccountingDate(suggestion.lastUsedOn)}`
-                                  : ""}
-                                . Change anything below before recording.
-                              </>
-                            ) : (
-                              <>. No direct expense for them yet, so the account is yours to pick.</>
-                            )}
-                          </p>
-                        ) : null}
-                        <form action={approve} className="space-y-3">
-                          <input type="hidden" name="receiptId" value={receipt.id} />
-                          {/* Two columns, read across: what it is and when,
-                              who and when it is due, the reference pair, then
-                              the figures, then the currency pair. */}
-                          <div className="grid gap-3 sm:grid-cols-2">
-                            <Field label="Record as">
-                              <Select name="kind" defaultValue="DIRECT">
-                                <option value="DIRECT">Direct expense — already paid</option>
-                                <option value="BILL">Bill — owed, pay later</option>
-                              </Select>
-                            </Field>
-                            <Field label="Date">
-                              <Input
-                                type="date"
-                                name="date"
-                                defaultValue={isoDate(receipt.readDate ?? today())}
-                              />
-                            </Field>
-                            <Field label="Vendor" hint="Required for a bill.">
-                              <Select name="vendorId" defaultValue={suggestion?.vendorId ?? ""}>
-                                <option value="">None</option>
-                                {vendors.map((vendor) => (
-                                  <option key={vendor.id} value={vendor.id}>
-                                    {vendor.name}
-                                  </option>
-                                ))}
-                              </Select>
-                            </Field>
-                            <Field label="Due date" hint="Used for a bill.">
-                              <Input type="date" name="dueDate" />
-                            </Field>
-                            <Field label="Reference">
-                              <Input name="reference" />
-                            </Field>
-                            <Field label="Paid from" hint="Used for a direct expense.">
-                              {/* The account this vendor's last direct expense
-                                  was paid from, falling back to the first cash
-                                  or card account in the chart. */}
-                              <Select
-                                name="paymentAccountId"
-                                defaultValue={
-                                  suggestion?.paymentAccountId ?? paymentAccounts[0]?.id
-                                }
-                              >
-                                {paymentAccounts.map((account) => (
-                                  <option key={account.id} value={account.id}>
-                                    {account.code} — {account.name}
-                                  </option>
-                                ))}
-                              </Select>
-                            </Field>
-                            <Field label="Description">
-                              <Input
-                                name="description"
-                                required
-                                defaultValue={
-                                  receipt.readDescription ?? receipt.readVendorName ?? ""
-                                }
-                              />
-                            </Field>
-                            <Field label="Amount">
-                              <Input
-                                name="amount"
-                                inputMode="decimal"
-                                required
-                                defaultValue={
-                                  receipt.readAmount ? money(receipt.readAmount).toFixed(2) : ""
-                                }
-                              />
-                            </Field>
-                            <Field label="Account">
-                              <Select
-                                name="expenseAccountId"
-                                defaultValue={
-                                  suggestion?.expenseAccountId ?? firstCodingAccount(accounts)
-                                }
-                                required
-                              >
-                                <AccountOptions groups={accounts} />
-                              </Select>
-                            </Field>
-                            <Field
-                              label="File link"
-                              hint={
-                                receipt.driveViewUrl
-                                  ? "The copy filed to this company's Drive folder. It becomes a click-through on the expense."
-                                  : "Optional. Paste a Google Drive link and it becomes a click-through on the expense."
-                              }
-                            >
-                              <Input
-                                name="fileUrl"
-                                type="url"
-                                inputMode="url"
-                                placeholder="https://drive.google.com/…"
-                                defaultValue={receipt.driveViewUrl ?? ""}
-                              />
-                            </Field>
-                            <Field label="Currency">
-                              <Select
-                                name="currency"
-                                defaultValue={receipt.readCurrency ?? company.baseCurrency}
-                              >
-                                {SUPPORTED_CURRENCIES.map((currency) => (
-                                  <option key={currency.code} value={currency.code}>
-                                    {currency.code}
-                                  </option>
-                                ))}
-                              </Select>
-                            </Field>
-                            <Field label={`Exchange rate (${company.baseCurrency} per unit)`}>
-                              <Input name="fxRate" inputMode="decimal" defaultValue="1" />
-                            </Field>
-                            {/* Last cell of the right column, so the button
-                                lands under the figures it commits rather than
-                                under the whole form. */}
-                            <div className="flex flex-col items-end sm:col-start-2">
-                              <Button type="submit">Record</Button>
-                              <p className="mt-1 text-xs text-slate-500">
-                                Records the expense and posts it. The file is
-                                attached, and the Drive link travels with it.
-                              </p>
-                            </div>
-                          </div>
-                        </form>
-
-                        <form action={dismiss} className="mt-3 flex items-end gap-2">
-                          <input type="hidden" name="receiptId" value={receipt.id} />
-                          <div className="flex-1">
-                            <Field label="Not an expense?">
-                              <Input name="reason" placeholder="Reason, optional" />
-                            </Field>
-                          </div>
-                          <Button variant="secondary" type="submit">
-                            Reject
-                          </Button>
-                        </form>
-                      </div>
-                    ) : null}
                   </li>
                 );
               })}

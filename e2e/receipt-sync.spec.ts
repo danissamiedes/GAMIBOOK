@@ -55,8 +55,12 @@ test("a receipt is uploaded, reviewed, recorded, and found again under Accepted"
   await expect(row).toBeVisible();
 
   // ---- Record ----------------------------------------------------------
-  await row.getByRole("link", { name: "Enter" }).click();
+  await row.getByRole("link", { name: "Review" }).click();
   await page.waitForTimeout(1500);
+
+  // The file and the form, side by side on one screen.
+  await expect(page.getByRole("heading", { name: "Record this as an expense" })).toBeVisible();
+  await expect(page.locator(`img[src="/receipts/"][alt^="Receipt:"], img[alt^="Receipt:"]`).first()).toBeVisible();
 
   const amount = `${STAMP}.00`;
   await page.locator("input[name='amount']").fill(amount);
@@ -113,8 +117,10 @@ test("a receipt is rejected and put back, and a PDF is accepted", async ({ page 
   await expect(row).toBeVisible();
 
   // ---- Reject ----------------------------------------------------------
-  await row.getByRole("link", { name: "Enter" }).click();
+  await row.getByRole("link", { name: "Review" }).click();
   await page.waitForTimeout(1500);
+  // A PDF previews in a frame rather than an img.
+  await expect(page.locator("iframe").first()).toBeVisible();
   await page.locator("input[name='reason']").fill("Not an expense, e2e");
   await page.getByRole("button", { name: "Reject" }).click();
   await page.waitForTimeout(2500);

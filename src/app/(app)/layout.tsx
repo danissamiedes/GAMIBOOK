@@ -250,11 +250,16 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
         at the far right where the eye ends rather than tucked beside the brand.
         The bottom one is navigation.
 
-        A light grey band so the chrome reads as chrome: the page below it is
-        white, and the boundary is the ground changing rather than a rule doing
-        all the work.
+        A band so the chrome reads as chrome: the page below it is white, and
+        the boundary is the ground changing rather than a rule doing all the
+        work. The band is the company's accent at its palest, not a fixed grey,
+        because "which book am I in?" is asked far more often than it is
+        answered by reading the switcher — and a wrong answer puts a receipt in
+        the wrong set of books. `data-company-theme` on the element below
+        rescopes the accent variables, so this one class is every company's
+        colour (SPEC §3).
       */}
-      <header className="border-b border-slate-200 bg-slate-100 dark:border-slate-800 dark:bg-slate-900">
+      <header className="border-b border-brand-200 bg-brand-100 dark:border-brand-800 dark:bg-brand-950">
         <div className="mx-auto max-w-6xl px-4">
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 pt-3">
             <Link

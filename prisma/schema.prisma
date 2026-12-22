@@ -227,6 +227,8 @@ enum CompanyTheme {
   VIOLET
   TEAL
   AMBER
+  INDIGO
+  SLATE
 }
 
 /// SPEC §8.4a.

@@ -23,6 +23,8 @@ export const COMPANY_THEMES: {
   { value: "VIOLET", label: "Violet", swatch: "#7c3aed" },
   { value: "TEAL", label: "Teal", swatch: "#0f766e" },
   { value: "AMBER", label: "Amber", swatch: "#b45309" },
+  { value: "INDIGO", label: "Indigo", swatch: "#4f46e5" },
+  { value: "SLATE", label: "Slate", swatch: "#475569" },
 ];
 
 export function isCompanyTheme(value: string): value is CompanyTheme {
@@ -45,7 +47,7 @@ export function themeAttribute(theme: CompanyTheme): string | undefined {
  *
  * Distinct by default is the whole point — a second company that looks like the
  * first teaches nobody anything. Falls back to cycling once every accent is
- * taken, which needs seven companies.
+ * taken, which needs nine companies.
  */
 export function nextAvailableTheme(taken: CompanyTheme[]): CompanyTheme {
   const free = COMPANY_THEMES.find((theme) => !taken.includes(theme.value));

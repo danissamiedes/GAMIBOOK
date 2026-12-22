@@ -4660,3 +4660,27 @@ The query changed shape while doing it. The page used to take the hundred
 most recent rows of both kinds and then split them in memory, so a busy month
 of bills could push direct expenses off a list that said nothing about it.
 It now asks for one kind, one page at a time, with a count beside it.
+
+## The header wears the book's colour
+
+The accent already moved with the company — the wordmark, the buttons, the
+links — but the band across the top stayed a fixed slate, and that band is the
+largest piece of colour on the screen. The original note said structural greys
+should not shift character between companies; that trade is the wrong way
+round here. "Which book am I in?" is asked far more often than it is answered
+by reading the switcher, and a wrong answer puts a receipt in the wrong set of
+books. So the band is `bg-brand-100` and nothing else changed: the variables
+behind `brand` are already rescoped per company, so one class is every colour.
+
+Two accents were added, indigo and slate, because six accents and seven books
+means two books that look alike — which is the whole failure this is meant to
+prevent. Slate is the structural grey promoted to an accent, for the book that
+wants no colour at all and still needs a band of its own; in dark mode its 950
+is the page background itself, so it is lightened one step or the band would
+disappear.
+
+Books created before the accent existed all sat on the default, so a migration
+spreads them: oldest keeps what it has, and only a book wearing a colour an
+older one in the same organization already wears is moved. A colour somebody
+chose on purpose survives unless it is a duplicate, and running it twice
+changes nothing the second time.

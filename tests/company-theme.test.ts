@@ -13,7 +13,7 @@ describe("company accents", () => {
   it("offers a colour for every value the database accepts", () => {
     // A theme the picker cannot show is a company nobody can recolour.
     expect(COMPANY_THEMES.map((theme) => theme.value).sort()).toEqual(
-      ["AMBER", "BLUE", "GREEN", "PINK", "TEAL", "VIOLET"].sort(),
+      ["AMBER", "BLUE", "GREEN", "INDIGO", "PINK", "SLATE", "TEAL", "VIOLET"].sort(),
     );
   });
 
@@ -41,6 +41,8 @@ describe("company accents", () => {
       expect(themeAttribute("GREEN")).toBe("green");
       expect(themeAttribute("PINK")).toBe("pink");
       expect(themeAttribute("VIOLET")).toBe("violet");
+      expect(themeAttribute("INDIGO")).toBe("indigo");
+      expect(themeAttribute("SLATE")).toBe("slate");
     });
   });
 
@@ -56,6 +58,15 @@ describe("company accents", () => {
 
     it("does not care what order they were taken in", () => {
       expect(nextAvailableTheme(["PINK", "BLUE"])).toBe("GREEN");
+    });
+
+    it("has an accent spare for a practice keeping eight sets of books", () => {
+      // The shell paints its header in the accent, so two books wearing the
+      // same one is two books that look alike at a glance. Eight accents is
+      // what this practice needs.
+      const seats: string[] = [];
+      while (seats.length < 8) seats.push(nextAvailableTheme(seats as never));
+      expect(new Set(seats).size).toBe(8);
     });
 
     it("cycles rather than failing once every accent is used", () => {

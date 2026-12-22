@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { signIn } from "./helpers";
+import { pickParty, signIn } from "./helpers";
 
 /**
  * Profit & Loss by day (SPEC §12.1).
@@ -30,8 +30,25 @@ test("opens on the last seven days, one column each", async ({ page }) => {
 test("draws every day in the range, posted to or not", async ({ page }) => {
   test.setTimeout(180_000);
   await signIn(page, "owner@example.com");
+
+  // One expense inside the week, because a period with nothing in it is an
+  // empty state and not a grid of blank columns. What is being tested is the
+  // six days around it: posted to or not, each one gets its column.
+  const stamp = Date.now().toString(36).toUpperCase();
+  await page.goto("/expenses/new?tab=direct");
+  await page.locator("input[name='date']").fill("2026-12-16");
+  await pickParty(page);
+  await page.locator("input[name='reference']").fill(`PLD-${stamp}`);
+  await page.locator("input[name='description']").fill(`Daily column ${stamp}`);
+  await page.locator("input[name='line-0-amount']").fill("1200");
+  await page.getByRole("button", { name: "Record it" }).click();
+  await expect(page).toHaveURL(/\/expenses\/[a-z0-9]{20,}/);
+
   await page.goto("/reports/profit-loss-daily?period=custom&from=2026-12-14&to=2026-12-20");
 
+  // allInnerTexts() does not wait: read the row only once it is drawn, or an
+  // empty array comes back and the failure blames the report.
+  await expect(page.locator("thead th").first()).toBeVisible();
   const headers = await page.locator("thead th").allInnerTexts();
   expect(headers.slice(1, -1)).toEqual([
     "MON, DEC 14",

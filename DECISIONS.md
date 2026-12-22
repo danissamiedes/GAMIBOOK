@@ -4519,3 +4519,38 @@ mailbox.
 **Disconnecting forgets the grant and leaves the files.** They are the person's
 own files in their own Drive. The folder id is kept, so reconnecting the same
 account picks the same folder up instead of making a second one.
+
+## P&L by day
+
+**One report, two grains.** By day and by month differ in nothing but how wide
+a column is, so they are one engine, one table component and one pair of
+exports, parameterised by grain. Two copies would have started identical and
+then drifted — a drill-down fixed on one, a subtotal ordered differently on the
+other — and the statement order is not a detail worth re-typing: a gross profit
+printed after the expenses is not gross profit. `seriesTree` and `columnsTree`
+were the same function under two names for the same reason, and are now one.
+
+**It opens on the last seven days.** Every other report opens on the financial
+year, which by day is three hundred and sixty-five columns: a wait, then a
+sideways scroll, then the realisation that you wanted this week. A week is what
+somebody looking at daily figures came for. The period picker reads "Custom
+dates" and shows them, because a control saying one thing while the dates below
+it say another is worse than no control.
+
+**Every day in the range gets a column, posted to or not.** The table is a
+calendar. Dropping the empty days would narrow it considerably — most days in a
+month have nothing on most accounts — at the cost of making a gap invisible,
+and columns that are not consecutive dates cannot be read across. A quiet week
+should look quiet.
+
+**The column says its weekday**: "Tue, Dec 22", not "Dec 22". A studio whose
+Saturday outsells its Tuesday can only see that if the weekday is on the
+column; counting back from a date is not reading a report. The year is added
+only when the range crosses one, where "Dec 31" and "Jan 1" would otherwise be
+ambiguous.
+
+**Past 400 days it refuses and says so.** The column builder has always stopped
+at 400 — unreachable by month, four hundred of those being thirty years, but a
+two-year range by day meets it. A table whose columns stop partway has a total
+that disagrees with them, which is the one thing a report may not do. So the
+page checks the length first and offers P&L by month, which covers any period.

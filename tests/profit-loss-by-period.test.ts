@@ -1,5 +1,10 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { monthColumns, profitAndLossByMonth } from "@/lib/reports/profit-loss-by-month";
+import {
+  dayCount,
+  MAX_COLUMNS,
+  periodColumns,
+  profitAndLossByPeriod,
+} from "@/lib/reports/profit-loss-by-period";
 import { profitAndLoss } from "@/lib/reports/profit-loss";
 import { postJournalEntry } from "@/lib/ledger/post";
 import { money } from "@/lib/money";
@@ -10,13 +15,13 @@ type Fixture = Awaited<ReturnType<typeof makeCompanyWithChart>>;
 const utc = (year: number, month: number, day: number) => new Date(Date.UTC(year, month, day));
 
 /**
- * SPEC §12.1: the standard P&L, cut by month.
+ * SPEC §12.1: the standard P&L, cut into columns — by month, and by day.
  *
  * The load-bearing property is that the columns sum to the total and the total
  * matches the report this one is a variant of. A monthly P&L that disagrees
- * with the P&L is worse than no monthly P&L.
+ * with the P&L is worse than no monthly P&L, and the same goes by day.
  */
-describe("profit & loss by month", () => {
+describe("profit & loss in columns", () => {
   let fixture: Fixture;
 
   beforeEach(async () => {
@@ -54,9 +59,9 @@ describe("profit & loss by month", () => {
       ],
     });
 
-  describe("monthColumns", () => {
+  describe("periodColumns, by month", () => {
     it("gives one whole column per month across a clean period", () => {
-      const columns = monthColumns(utc(2026, 0, 1), utc(2026, 2, 31));
+      const columns = periodColumns(utc(2026, 0, 1), utc(2026, 2, 31));
 
       expect(columns).toHaveLength(3);
       expect(columns.map((column) => column.label)).toEqual(["Jan 2026", "Feb 2026", "Mar 2026"]);
@@ -68,7 +73,7 @@ describe("profit & loss by month", () => {
     it("clips the ends to the period and says so in the header", () => {
       // A column that silently claims to be a whole month it only half is
       // makes the columns stop summing to the total.
-      const columns = monthColumns(utc(2026, 0, 15), utc(2026, 2, 10));
+      const columns = periodColumns(utc(2026, 0, 15), utc(2026, 2, 10));
 
       expect(columns).toHaveLength(3);
       expect(columns[0].whole).toBe(false);
@@ -79,12 +84,12 @@ describe("profit & loss by month", () => {
     });
 
     it("handles a single day and a backwards range", () => {
-      expect(monthColumns(utc(2026, 5, 9), utc(2026, 5, 9))).toHaveLength(1);
-      expect(monthColumns(utc(2026, 5, 9), utc(2026, 4, 9))).toEqual([]);
+      expect(periodColumns(utc(2026, 5, 9), utc(2026, 5, 9))).toHaveLength(1);
+      expect(periodColumns(utc(2026, 5, 9), utc(2026, 4, 9))).toEqual([]);
     });
 
     it("counts February correctly in a leap year", () => {
-      const columns = monthColumns(utc(2028, 1, 1), utc(2028, 1, 29));
+      const columns = periodColumns(utc(2028, 1, 1), utc(2028, 1, 29));
       expect(columns).toHaveLength(1);
       expect(columns[0].whole).toBe(true);
       expect(columns[0].to).toEqual(utc(2028, 1, 29));
@@ -97,25 +102,25 @@ describe("profit & loss by month", () => {
     await earn(utc(2026, 2, 5), "3000.00");
     await spend(utc(2026, 1, 25), "500.00");
 
-    const report = await profitAndLossByMonth({
+    const report = await profitAndLossByPeriod({
       companyId: fixture.company.id,
       from: utc(2026, 0, 1),
       to: utc(2026, 2, 31),
     });
 
-    expect(report.months).toHaveLength(3);
-    expect(report.income.months.map((amount) => amount.toFixed(2))).toEqual([
+    expect(report.columns).toHaveLength(3);
+    expect(report.income.columns.map((amount) => amount.toFixed(2))).toEqual([
       "1000.00",
       "2000.00",
       "3000.00",
     ]);
     expect(report.income.total.toFixed(2)).toBe("6000.00");
-    expect(report.costOfSales.months.map((amount) => amount.toFixed(2))).toEqual([
+    expect(report.costOfSales.columns.map((amount) => amount.toFixed(2))).toEqual([
       "0.00",
       "500.00",
       "0.00",
     ]);
-    expect(report.netIncome.months.map((amount) => amount.toFixed(2))).toEqual([
+    expect(report.netIncome.columns.map((amount) => amount.toFixed(2))).toEqual([
       "1000.00",
       "1500.00",
       "3000.00",
@@ -131,7 +136,7 @@ describe("profit & loss by month", () => {
     const from = utc(2026, 0, 1);
     const to = utc(2026, 4, 31);
     const [monthly, standard] = await Promise.all([
-      profitAndLossByMonth({ companyId: fixture.company.id, from, to }),
+      profitAndLossByPeriod({ companyId: fixture.company.id, from, to }),
       profitAndLoss({ companyId: fixture.company.id, from, to }),
     ]);
 
@@ -152,7 +157,7 @@ describe("profit & loss by month", () => {
     await earn(utc(2026, 1, 10), "250.25");
     await spend(utc(2026, 0, 11), "99.75");
 
-    const report = await profitAndLossByMonth({
+    const report = await profitAndLossByPeriod({
       companyId: fixture.company.id,
       from: utc(2026, 0, 1),
       to: utc(2026, 1, 28),
@@ -160,10 +165,10 @@ describe("profit & loss by month", () => {
 
     for (const section of report.sections) {
       for (const row of section.rows) {
-        const summed = row.months.reduce((total, amount) => total.plus(amount), money(0));
+        const summed = row.columns.reduce((total, amount) => total.plus(amount), money(0));
         expect(row.total.toFixed(2)).toBe(summed.toFixed(2));
       }
-      const summed = section.months.reduce((total, amount) => total.plus(amount), money(0));
+      const summed = section.columns.reduce((total, amount) => total.plus(amount), money(0));
       expect(section.total.toFixed(2)).toBe(summed.toFixed(2));
     }
   });
@@ -172,8 +177,8 @@ describe("profit & loss by month", () => {
     await earn(utc(2026, 0, 10), "1000.00");
 
     const period = { companyId: fixture.company.id, from: utc(2026, 0, 1), to: utc(2026, 1, 28) };
-    const lean = await profitAndLossByMonth(period);
-    const full = await profitAndLossByMonth({ ...period, includeZeroRows: true });
+    const lean = await profitAndLossByPeriod(period);
+    const full = await profitAndLossByPeriod({ ...period, includeZeroRows: true });
 
     const codes = (report: typeof lean) =>
       report.sections.flatMap((section) => section.rows.map((row) => row.code));
@@ -198,7 +203,7 @@ describe("profit & loss by month", () => {
       ],
     });
 
-    const report = await profitAndLossByMonth({
+    const report = await profitAndLossByPeriod({
       companyId: fixture.company.id,
       from: utc(2026, 0, 1),
       to: utc(2026, 1, 28),
@@ -211,15 +216,143 @@ describe("profit & loss by month", () => {
     await earn(utc(2026, 0, 5), "100.00");
     await earn(utc(2026, 0, 20), "200.00");
 
-    const report = await profitAndLossByMonth({
+    const report = await profitAndLossByPeriod({
       companyId: fixture.company.id,
       from: utc(2026, 0, 15),
       to: utc(2026, 1, 15),
     });
 
     // The 5th is before the period and must not appear anywhere.
-    expect(report.months[0].whole).toBe(false);
-    expect(report.income.months[0].toFixed(2)).toBe("200.00");
+    expect(report.columns[0].whole).toBe(false);
+    expect(report.income.columns[0].toFixed(2)).toBe("200.00");
     expect(report.income.total.toFixed(2)).toBe("200.00");
+  });
+
+  /**
+   * SPEC §12.1: the same report, cut by day.
+   *
+   * The same load-bearing property — the columns sum to the total, and the
+   * total matches the plain P&L — plus the one a daily report adds: every day
+   * in the range is a column, posted to or not, so a gap in the books is
+   * visible as a gap rather than as a missing column nobody counts.
+   */
+  describe("by day", () => {
+    it("gives one column per day, every day in the range", () => {
+      const columns = periodColumns(utc(2026, 11, 16), utc(2026, 11, 22), "day");
+
+      expect(columns).toHaveLength(7);
+      expect(columns.every((column) => column.whole)).toBe(true);
+      expect(columns.map((column) => column.label)).toEqual([
+        "Wed, Dec 16",
+        "Thu, Dec 17",
+        "Fri, Dec 18",
+        "Sat, Dec 19",
+        "Sun, Dec 20",
+        "Mon, Dec 21",
+        "Tue, Dec 22",
+      ]);
+      // Each column is one day: it begins and ends on itself.
+      expect(columns[0].from).toEqual(columns[0].to);
+    });
+
+    it("names the year when the range crosses one, and not when it does not", () => {
+      const across = periodColumns(utc(2026, 11, 31), utc(2027, 0, 1), "day");
+      expect(across.map((column) => column.label)).toEqual([
+        "Thu, Dec 31, 2026",
+        "Fri, Jan 1, 2027",
+      ]);
+
+      const within = periodColumns(utc(2026, 11, 30), utc(2026, 11, 31), "day");
+      expect(within.map((column) => column.label)).toEqual(["Wed, Dec 30", "Thu, Dec 31"]);
+    });
+
+    it("keeps a day with nothing posted as a column of its own", async () => {
+      await earn(utc(2026, 11, 16), "500.00");
+      await earn(utc(2026, 11, 18), "250.00");
+
+      const report = await profitAndLossByPeriod({
+        companyId: fixture.company.id,
+        from: utc(2026, 11, 16),
+        to: utc(2026, 11, 19),
+        grain: "day",
+      });
+
+      expect(report.columns).toHaveLength(4);
+      expect(report.income.columns.map((amount) => amount.toFixed(2))).toEqual([
+        "500.00",
+        "0.00",
+        "250.00",
+        "0.00",
+      ]);
+    });
+
+    it("puts each posting on its own day, and the days sum to the total", async () => {
+      await earn(utc(2026, 11, 16), "500.00");
+      await earn(utc(2026, 11, 16), "100.00");
+      await earn(utc(2026, 11, 18), "250.00");
+      await spend(utc(2026, 11, 18), "90.00");
+
+      const report = await profitAndLossByPeriod({
+        companyId: fixture.company.id,
+        from: utc(2026, 11, 16),
+        to: utc(2026, 11, 22),
+        grain: "day",
+      });
+
+      expect(report.income.columns[0].toFixed(2)).toBe("600.00");
+      expect(report.income.columns[2].toFixed(2)).toBe("250.00");
+      expect(report.costOfSales.columns[2].toFixed(2)).toBe("90.00");
+      expect(report.netIncome.columns[2].toFixed(2)).toBe("160.00");
+
+      // Across equals down, which is the whole arithmetic of a columnar report.
+      const summed = report.netIncome.columns.reduce(
+        (total, amount) => total.plus(amount),
+        money(0),
+      );
+      expect(summed.toFixed(2)).toBe(report.netIncome.total.toFixed(2));
+      expect(report.netIncome.total.toFixed(2)).toBe("760.00");
+    });
+
+    it("agrees with the plain P&L over the same period", async () => {
+      await earn(utc(2026, 11, 16), "500.00");
+      await spend(utc(2026, 11, 17), "125.50");
+      await earn(utc(2026, 11, 22), "40.25");
+
+      const from = utc(2026, 11, 16);
+      const to = utc(2026, 11, 22);
+      const [daily, plain] = await Promise.all([
+        profitAndLossByPeriod({ companyId: fixture.company.id, from, to, grain: "day" }),
+        profitAndLoss({ companyId: fixture.company.id, from, to }),
+      ]);
+
+      expect(daily.netIncome.total.toFixed(2)).toBe(plain.netIncome.toFixed(2));
+      expect(daily.income.total.toFixed(2)).toBe(plain.income.toFixed(2));
+    });
+
+    it("leaves a posting outside the range out of every column", async () => {
+      await earn(utc(2026, 11, 15), "999.00");
+      await earn(utc(2026, 11, 17), "10.00");
+
+      const report = await profitAndLossByPeriod({
+        companyId: fixture.company.id,
+        from: utc(2026, 11, 16),
+        to: utc(2026, 11, 18),
+        grain: "day",
+      });
+
+      expect(report.income.total.toFixed(2)).toBe("10.00");
+    });
+
+    it("counts the days a range needs, and stops drawing past the cap", () => {
+      expect(dayCount(utc(2026, 11, 16), utc(2026, 11, 22))).toBe(7);
+      expect(dayCount(utc(2026, 11, 16), utc(2026, 11, 16))).toBe(1);
+      // Backwards is not a negative number of days.
+      expect(dayCount(utc(2026, 11, 22), utc(2026, 11, 16))).toBe(0);
+
+      // Three years asked for, four hundred columns drawn: the page checks
+      // dayCount first and says so rather than printing a truncated table.
+      const columns = periodColumns(utc(2026, 0, 1), utc(2028, 11, 31), "day");
+      expect(columns).toHaveLength(MAX_COLUMNS);
+    });
   });
 });

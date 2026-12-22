@@ -9,6 +9,7 @@ import { signIn } from "./helpers";
 const REPORTS: [string, string][] = [
   ["/reports/profit-loss", "ProfitAndLoss"],
   ["/reports/profit-loss-monthly", "ProfitAndLossByMonth"],
+  ["/reports/profit-loss-daily", "ProfitAndLossByDay"],
   ["/reports/balance-sheet", "BalanceSheet"],
 ];
 

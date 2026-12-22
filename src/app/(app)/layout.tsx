@@ -170,6 +170,10 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
           label: "P&L by month",
         },
         scope.hasSection("REPORTS") && {
+          href: "/reports/profit-loss-daily",
+          label: "P&L by day",
+        },
+        scope.hasSection("REPORTS") && {
           href: "/reports/profit-loss-by-class",
           label: "P&L by class",
         },

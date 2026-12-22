@@ -83,28 +83,6 @@ export function typedSidesTree<T extends Placed & Sides & { type: string }>(
   return types.flatMap((type) => sidesTree(rows.filter((row) => row.type === type)));
 }
 
-export type Series = { months: Money[]; total: Money };
-
-export type SeriesNode<T> = TreeNode<T> & { total: Series | null };
-
-/**
- * The monthly P&L: a column per month and a period total.
- *
- * The months are added element-wise and the period total with them, rather
- * than re-summed from the months, so the roll-up line adds up across as well
- * as down — the same invariant the report itself keeps.
- */
-export function seriesTree<T extends Placed & Series>(rows: T[]): SeriesNode<T>[] {
-  return rollUp<T, Series>(
-    rows,
-    (row) => ({ months: row.months, total: row.total }),
-    (a, b) => ({
-      months: a.months.map((amount, index) => amount.plus(b.months[index])),
-      total: a.total.plus(b.total),
-    }),
-  );
-}
-
 /** `Total 6000 Payroll` — the label every renderer puts on a roll-up line. */
 export function totalLabel(row: { code: string; name: string }): string {
   return `Total ${row.code} ${row.name}`;
@@ -115,14 +93,12 @@ export type Columns = { columns: Money[]; total: Money };
 export type ColumnsNode<T> = TreeNode<T> & { total: Columns | null };
 
 /**
- * The P&L by class: a column per class and a period total.
+ * Any report that puts a figure in several columns and totals it: the P&L by
+ * month, by day, and by class.
  *
- * The same shape as `seriesTree` and for the same reason — the columns are
- * added element-wise and the total with them, so a roll-up line adds up across
- * as well as down. Separate from it only because the two reports name their
- * figures differently: a month is a period, a class is not, and calling a
- * class column a month in the types would be the kind of small lie that
- * eventually puts a date range on a branch.
+ * The columns are added element-wise and the period total with them, rather
+ * than re-summed from the columns, so a roll-up line adds up across as well as
+ * down — the same invariant the reports themselves keep.
  */
 export function columnsTree<T extends Placed & Columns>(rows: T[]): ColumnsNode<T>[] {
   return rollUp<T, Columns>(

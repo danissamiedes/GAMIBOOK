@@ -7,7 +7,7 @@ import { recordPayment } from "@/lib/invoices/payments";
 import { computeWorkOrderLine } from "@/lib/payables/work-orders";
 import { renderInvoicePdf, renderWorkOrderPdf, renderReceiptPdf, cachedPdf, slug, brandingFor } from "@/lib/pdf/render";
 import { pdfSafe, renderReportPdf } from "@/lib/pdf/report";
-import { profitAndLossByMonth } from "@/lib/reports/profit-loss-by-month";
+import { profitAndLossByPeriod } from "@/lib/reports/profit-loss-by-period";
 import { resetStorage, storage, storageKeys } from "@/lib/storage";
 import {
   makeCompanyWithChart,
@@ -275,26 +275,26 @@ describe("the monthly P&L as a PDF", () => {
   const isPdf = (bytes: Buffer) => bytes.subarray(0, 5).toString() === "%PDF-";
 
   const render = async (from: Date, to: Date) => {
-    const report = await profitAndLossByMonth({ companyId: fixture.company.id, from, to });
+    const report = await profitAndLossByPeriod({ companyId: fixture.company.id, from, to });
     const bytes = await renderReportPdf(await brandingFor(fixture.company.id), {
       title: "Profit & Loss by month",
       subtitle: "test",
       landscape: true,
       columns: [
         { label: "Account", width: 150 },
-        ...report.months.map((month) => ({ label: month.label, align: "right" as const })),
+        ...report.columns.map((month) => ({ label: month.label, align: "right" as const })),
         { label: "Total", align: "right" as const },
       ],
       rows: report.sections.flatMap((section) =>
         section.rows.map((row) => [
           `${row.code} ${row.name}`,
-          ...row.months.map((amount) => amount.toFixed(2)),
+          ...row.columns.map((amount) => amount.toFixed(2)),
           row.total.toFixed(2),
         ]),
       ),
       totalRow: [
         "Net income",
-        ...report.netIncome.months.map((amount) => amount.toFixed(2)),
+        ...report.netIncome.columns.map((amount) => amount.toFixed(2)),
         report.netIncome.total.toFixed(2),
       ],
     });
@@ -306,7 +306,7 @@ describe("the monthly P&L as a PDF", () => {
       new Date(Date.UTC(2026, 0, 1)),
       new Date(Date.UTC(2026, 11, 31)),
     );
-    expect(report.months).toHaveLength(12);
+    expect(report.columns).toHaveLength(12);
     expect(isPdf(bytes)).toBe(true);
     expect(bytes.length).toBeGreaterThan(1000);
   });
@@ -316,7 +316,7 @@ describe("the monthly P&L as a PDF", () => {
       new Date(Date.UTC(2026, 0, 15)),
       new Date(Date.UTC(2026, 2, 10)),
     );
-    expect(report.months.some((month) => !month.whole)).toBe(true);
+    expect(report.columns.some((month) => !month.whole)).toBe(true);
     expect(isPdf(bytes)).toBe(true);
   });
 });

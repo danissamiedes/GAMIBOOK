@@ -1,4 +1,5 @@
 import { pageTitle } from "@/lib/brand";
+import { SelectAll } from "@/components/select-all";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
@@ -251,7 +252,9 @@ export default async function BulkSendPage({
             <DataTable>
               <thead>
                 <tr className="border-b border-slate-200 text-left text-xs uppercase tracking-wide text-slate-500 dark:border-slate-800">
-                  <th className="py-2 w-8" />
+                  <th className="py-2 w-8">
+                    <SelectAll field="workOrderId" label="Select every work order listed" />
+                  </th>
                   <th className="py-2">Work order</th>
                   <th className="py-2">Consultant</th>
                   <th className="py-2">Goes to</th>

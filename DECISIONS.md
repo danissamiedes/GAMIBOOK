@@ -4739,3 +4739,26 @@ grew the row it was missing.
 The second failure was the test's own: it waited for `/expenses/[a-z0-9]+`,
 which `/expenses/new` satisfies, so it carried the empty form around as the
 bill it had just recorded.
+
+## One box for a column of boxes, and one more list narrowed
+
+The send screens list everything waiting to go out and the usual answer is
+"all of them", which was fifty clicks and fifty chances to miss one. The
+header box ticks the lot. It carries no `name`, so nothing extra is posted; it
+drives only the boxes that are there, which is why a consultant marked not to
+be emailed — who has no box — cannot be swept up by it; and it goes
+indeterminate when somebody unticks a row, rather than claiming "all" over a
+list that is not all.
+
+Consultant bills got the period and the consultant, the same shape as the
+other lists. The kind stays on the query whatever the filter says: that list
+is the Consultants section, and no filter may widen it to a regular vendor.
+
+A note on the test suite, since it cost an afternoon. Six specs were failing
+and had been written off as pre-existing. Five were nothing of the sort: the
+dev database had years of e2e residue in it — cash at minus four million —
+and they passed on a reseed. The sixth was ours: `getByText` on the expenses
+page now also matches the `<option>` in the new vendor filter, so the
+assertion was scoped to the table. The dev seed also handed its second
+company the same accent as its first, which the per-book header colour made
+visible; it has its own now.

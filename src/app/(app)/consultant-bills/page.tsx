@@ -7,7 +7,10 @@ import { sectionScope } from "@/lib/session-scope";
 
 import { recordBillPayment } from "@/lib/payables/bill-payments";
 import { money } from "@/lib/money";
-import { formatAccountingDate, today } from "@/lib/dates";
+import { formatAccountingDate, isoDate, today } from "@/lib/dates";
+import { PeriodFields } from "@/components/period-select";
+import { resolvePeriod } from "@/lib/reports/date-filter";
+import { accountingDate } from "@/lib/ledger/post";
 import { formatMoney } from "@/lib/currency";
 import { PostingError } from "@/lib/errors";
 import { withParentNames } from "@/lib/ledger/account-tree";
@@ -17,6 +20,7 @@ import {
   Card,
   DataTable,
   EmptyState,
+  Field,
   PageHeader,
   Select,
 } from "@/components/ui";
@@ -39,20 +43,52 @@ export default async function ConsultantBillsPage({
     edit?: string;
     billed?: string;
     failed?: string;
+    period?: string;
+    from?: string;
+    to?: string;
+    vendorId?: string;
   }>;
 }) {
   const scope = await sectionScope("CONSULTANTS");
   const params = await searchParams;
 
-  const [paymentAccounts, bills] = await Promise.all([
+  const company = await prisma.company.findFirstOrThrow({
+    where: { id: scope.companyId },
+    select: { fiscalYearStartMonth: true },
+  });
+  const period = resolvePeriod(params, today(), company.fiscalYearStartMonth);
+  const vendorId = String(params.vendorId || "");
+
+  const [paymentAccounts, consultants, bills] = await Promise.all([
     prisma.account.findMany({
       where: { ...scope.where, isActive: true, subtype: { in: ["CASH", "CREDIT_CARD"] } },
       orderBy: { code: "asc" },
     }).then((rows) => withParentNames(scope.companyId, rows)),
+    // Every consultant, not only those with a bill on this page.
+    prisma.vendor.findMany({
+      where: { ...scope.where, kind: "CONSULTANT" },
+      select: { id: true, name: true, isActive: true },
+      orderBy: { name: "asc" },
+    }),
     // Only bills against consultants: a regular vendor's bill belongs to the
     // Vendors section and must not appear here.
     prisma.expense.findMany({
-      where: { ...scope.where, kind: "BILL", vendor: { kind: "CONSULTANT" } },
+      where: {
+        ...scope.where,
+        kind: "BILL",
+        // The kind stays on the query whatever the filter asks for: it is the
+        // line between two sections, not a convenience.
+        vendor: { kind: "CONSULTANT" },
+        ...(vendorId ? { vendorId } : {}),
+        ...(period.from || period.to
+          ? {
+              date: {
+                ...(period.from ? { gte: accountingDate(period.from) } : {}),
+                ...(period.to ? { lte: accountingDate(period.to) } : {}),
+              },
+            }
+          : {}),
+      },
       include: {
         vendor: { select: { name: true } },
         applications: { include: { billPayment: { select: { reversedAt: true } } } },
@@ -62,6 +98,9 @@ export default async function ConsultantBillsPage({
       take: 100,
     }),
   ]);
+
+  const filtered = period.active || Boolean(vendorId);
+  const consultantName = consultants.find((one) => one.id === vendorId)?.name ?? null;
 
   const editable = (bill: (typeof bills)[number]) =>
     bill.status !== "VOID" &&
@@ -139,13 +178,61 @@ export default async function ConsultantBillsPage({
         </Link>
       </div>
 
+      <Card className="mb-4">
+        {/* A GET form, so the filters are in the address and a narrowed list
+            is a link somebody can send. */}
+        <form className="flex flex-wrap items-end gap-3">
+          {/* Keyed on what it is showing: these fields are uncontrolled, and
+              the client router keeps a component mounted across a navigation
+              it thinks is the same screen. */}
+          <PeriodFields
+            key={`${period.key}-${period.from?.getTime() ?? ""}-${period.to?.getTime() ?? ""}`}
+            value={period.key}
+            from={period.from ? isoDate(period.from) : ""}
+            to={period.to ? isoDate(period.to) : ""}
+          />
+          <Field label="Consultant">
+            <Select
+              key={vendorId || "all"}
+              name="vendorId"
+              defaultValue={vendorId}
+              className="w-56"
+            >
+              <option value="">All consultants</option>
+              {consultants.map((one) => (
+                <option key={one.id} value={one.id}>
+                  {one.name}
+                  {one.isActive ? "" : " (inactive)"}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Button type="submit">Apply</Button>
+          {filtered ? (
+            <Link
+              href="/consultant-bills"
+              className="inline-flex h-9 items-center rounded-md px-3 text-sm font-medium text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+            >
+              Clear
+            </Link>
+          ) : null}
+        </form>
+      </Card>
+
       <Card>
           {bills.length === 0 ? (
+            filtered ? (
+            <EmptyState title="Nothing matches those filters">
+              {period.label} · {consultantName ?? "All consultants"}. Widen the dates or
+              choose another consultant — Clear puts the whole list back.
+            </EmptyState>
+            ) : (
             <EmptyState title="No consultant bills yet">
               A bill is for something you owe a consultant that is not work — a reimbursement, an
               agreed cost. Work itself belongs on a work order. Record the first one with the
               button above.
             </EmptyState>
+            )
           ) : (
             <DataTable>
               <thead>

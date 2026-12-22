@@ -74,6 +74,10 @@ test("a spreadsheet of expenses is mapped once and imported", async ({ page }) =
 
   // ---- And they are real expenses -------------------------------------
   await page.goto("/expenses?tab=direct");
-  await expect(page.getByText(`Coco lumber ${stamp}`).first()).toBeVisible();
-  await expect(page.getByText(`CARMEN COCO LUMBER ${stamp}`).first()).toBeVisible();
+  // In the table, not anywhere on the page: the filter bar above it holds a
+  // vendor dropdown, and an <option> carrying the same name is not the list
+  // saying the expense is there.
+  const rows = page.locator("tbody");
+  await expect(rows.getByText(`Coco lumber ${stamp}`).first()).toBeVisible();
+  await expect(rows.getByText(`CARMEN COCO LUMBER ${stamp}`).first()).toBeVisible();
 });

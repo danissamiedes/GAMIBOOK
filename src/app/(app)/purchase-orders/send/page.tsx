@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { SelectAll } from "@/components/select-all";
 import { redirect } from "next/navigation";
 import { pageTitle } from "@/lib/brand";
 import { prisma } from "@/lib/db";
@@ -218,7 +219,9 @@ export default async function SendPurchaseOrdersPage({
             <DataTable>
               <thead>
                 <tr className="border-b border-slate-200 text-left text-xs uppercase tracking-wide text-slate-500 dark:border-slate-800">
-                  <th className="py-2" />
+                  <th className="py-2">
+                    <SelectAll field="selected" label="Select every purchase order listed" />
+                  </th>
                   <th className="py-2">Number</th>
                   <th className="py-2">Vendor</th>
                   <th className="py-2">Ordered</th>

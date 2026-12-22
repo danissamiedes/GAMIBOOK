@@ -102,6 +102,9 @@ async function main() {
       timeClockTimeZone: "Asia/Manila",
       operatingTimeZone: "America/New_York",
       setupCompletedAt: new Date(),
+      // Its own accent, like a real second book: the shell paints its header
+      // in it, and two books the same colour is the failure that is for.
+      theme: "GREEN",
     },
     update: {},
   });

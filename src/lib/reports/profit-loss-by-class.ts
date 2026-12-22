@@ -4,6 +4,7 @@ import { normalBalance } from "@/lib/ledger/accounts";
 import { classLabel } from "@/lib/classes/classes";
 import { money, type Money } from "@/lib/money";
 import type { PlSection } from "./profit-loss";
+import { withParentsOfVisible } from "./tree";
 
 /**
  * Profit & Loss by class (SPEC §12.1 extension).
@@ -190,8 +191,13 @@ export async function profitAndLossByClass(options: {
     };
   });
 
-  const visible = all.filter(
-    (row) => options.includeZeroRows || row.columns.some((amount) => !amount.isZero()),
+  // A parent whose own figure is nil in every column is kept when a child of
+  // it survived: otherwise its children flatten and the subtotal goes with it.
+  const visible = withParentsOfVisible(
+    all,
+    all.filter(
+      (row) => options.includeZeroRows || row.columns.some((amount) => !amount.isZero()),
+    ),
   );
 
   const sections: ClassSection[] = (

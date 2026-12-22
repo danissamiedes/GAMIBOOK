@@ -4554,3 +4554,26 @@ at 400 — unreachable by month, four hundred of those being thirty years, but a
 two-year range by day meets it. A table whose columns stop partway has a total
 that disagrees with them, which is the one thing a report may not do. So the
 page checks the length first and offers P&L by month, which covers any period.
+
+## A parent account is kept when its sub-accounts are shown
+
+**The subtotal was disappearing from exactly the charts that need it.** Reports
+drop accounts with nothing in the period, which is right — a chart of three
+hundred accounts should not print three hundred lines to show the dozen that
+moved. But a parent used as a heading has nothing posted *to it*: everything
+sits on the leaves. So the parent fell to that filter, `treeOrder` then had
+nowhere to file its children, they flattened to the top level, and the roll-up
+that was the entire point of grouping them was never printed. A chart imported
+from other software, where parents are almost always headings, lost every
+subtotal it had.
+
+**So a parent is kept whenever a child of it survived the filter.** Its own
+line reads nil, which is true and is what a parent with no postings of its own
+is worth; the roll-up under its children is the figure somebody was looking
+for. A parent whose children were all quiet too stays out, as before.
+
+**No total moves.** The parent contributes nil to the section, and the roll-up
+is a printed line rather than a figure anything sums — `Total income` is what
+it always was. The fix is in one helper that all four P&L views share (plain,
+by month, by day, by class), because a subtotal appearing on one report and not
+another is how two reports come to disagree.

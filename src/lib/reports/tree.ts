@@ -83,6 +83,39 @@ export function typedSidesTree<T extends Placed & Sides & { type: string }>(
   return types.flatMap((type) => sidesTree(rows.filter((row) => row.type === type)));
 }
 
+/**
+ * The rows a report shows, with any parent its children still need.
+ *
+ * Reports drop accounts with nothing in the period, which is right: a chart of
+ * three hundred accounts should not print three hundred lines to show the
+ * dozen that moved. But a parent with no postings *of its own* is exactly the
+ * account that gets dropped while its children stay — and `treeOrder` then has
+ * nowhere to file them, so they flatten to the top level and the subtotal that
+ * was the point of grouping them disappears. A chart whose parents are
+ * headings, which is most charts imported from elsewhere, loses every subtotal
+ * it has.
+ *
+ * So a parent is kept whenever a child of it survived the filter. Its own line
+ * reads zero, which is true, and the roll-up under its children is the figure
+ * somebody was looking for.
+ *
+ * Order is taken from `all`, which the reports have already sorted by code, so
+ * a re-added parent lands where it belongs rather than at the end.
+ */
+export function withParentsOfVisible<T extends { accountId: string; parentId: string | null }>(
+  all: T[],
+  visible: T[],
+): T[] {
+  const shown = new Set(visible.map((row) => row.accountId));
+  const wanted = new Set(
+    visible.map((row) => row.parentId).filter((id): id is string => Boolean(id)),
+  );
+  // Nothing to add: the common case, and it keeps the array identical.
+  if ([...wanted].every((id) => shown.has(id))) return visible;
+
+  return all.filter((row) => shown.has(row.accountId) || wanted.has(row.accountId));
+}
+
 /** `Total 6000 Payroll` — the label every renderer puts on a roll-up line. */
 export function totalLabel(row: { code: string; name: string }): string {
   return `Total ${row.code} ${row.name}`;

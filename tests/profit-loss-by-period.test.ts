@@ -6,6 +6,7 @@ import {
   profitAndLossByPeriod,
 } from "@/lib/reports/profit-loss-by-period";
 import { profitAndLoss } from "@/lib/reports/profit-loss";
+import { columnsTree } from "@/lib/reports/tree";
 import { postJournalEntry } from "@/lib/ledger/post";
 import { money } from "@/lib/money";
 import { makeCompanyWithChart, prisma, resetDatabase } from "./helpers";
@@ -226,6 +227,134 @@ describe("profit & loss in columns", () => {
     expect(report.columns[0].whole).toBe(false);
     expect(report.income.columns[0].toFixed(2)).toBe("200.00");
     expect(report.income.total.toFixed(2)).toBe("200.00");
+  });
+
+  /**
+   * SPEC §4.1 on §12.1: a parent that is only a heading.
+   *
+   * Most charts brought over from other software have parents with nothing
+   * posted to them — the postings are all on the leaves. Those parents fall
+   * to the zero-row filter, and when a parent goes its children have nowhere
+   * to nest, so they flatten and the subtotal that was the whole point of
+   * grouping them disappears.
+   */
+  describe("a parent with nothing posted to it", () => {
+    /** `4190 Studio Sales` with two sub-accounts and no postings of its own. */
+    const studioSales = async () => {
+      const parent = await prisma.account.create({
+        data: {
+          companyId: fixture.company.id,
+          code: "4190",
+          name: "Studio Sales",
+          type: "INCOME",
+          subtype: "INCOME",
+        },
+      });
+      const children = await Promise.all(
+        [
+          ["4191", "Studio Sales:DAVAO- AERIAL"],
+          ["4192", "Studio Sales:DAVAO- DANCE"],
+        ].map(([code, name]) =>
+          prisma.account.create({
+            data: {
+              companyId: fixture.company.id,
+              code,
+              name,
+              type: "INCOME" as const,
+              subtype: "INCOME" as const,
+              parentId: parent.id,
+            },
+          }),
+        ),
+      );
+      return { parent, children };
+    };
+
+    const sell = (accountId: string, date: Date, amount: string) =>
+      postJournalEntry({
+        companyId: fixture.company.id,
+        date,
+        memo: "Class",
+        sourceType: "MANUAL",
+        lines: [
+          { accountId: fixture.code("1000").id, debit: amount, credit: "0" },
+          { accountId, debit: "0", credit: amount },
+        ],
+      });
+
+    it("is kept, so its sub-accounts keep their subtotal", async () => {
+      const { parent, children } = await studioSales();
+      await sell(children[0].id, utc(2026, 11, 17), "800.00");
+      await sell(children[1].id, utc(2026, 11, 18), "600.00");
+
+      const report = await profitAndLossByPeriod({
+        companyId: fixture.company.id,
+        from: utc(2026, 11, 16),
+        to: utc(2026, 11, 19),
+        grain: "day",
+      });
+      const income = report.sections.find((section) => section.key === "INCOME")!;
+
+      // The parent is back, reading nil on its own, which is what it is.
+      const own = income.rows.find((row) => row.accountId === parent.id);
+      expect(own).toBeDefined();
+      expect(own!.total.toFixed(2)).toBe("0.00");
+
+      // And the tree now has somewhere to file the children, so the roll-up
+      // is printed: 800 + 600 across the days they fell on.
+      const lines = columnsTree(income.rows);
+      const rollUp = lines.find((line) => line.total);
+      expect(rollUp).toBeDefined();
+      expect(rollUp!.row.accountId).toBe(parent.id);
+      expect(rollUp!.total!.total.toFixed(2)).toBe("1400.00");
+      expect(rollUp!.total!.columns.map((amount) => amount.toFixed(2))).toEqual([
+        "0.00",
+        "800.00",
+        "600.00",
+        "0.00",
+      ]);
+      // The children are filed under it rather than standing at the top.
+      expect(lines.filter((line) => line.depth === 1)).toHaveLength(2);
+    });
+
+    it("stays out when none of its sub-accounts moved either", async () => {
+      const { parent } = await studioSales();
+      await earn(utc(2026, 11, 17), "100.00");
+
+      const report = await profitAndLossByPeriod({
+        companyId: fixture.company.id,
+        from: utc(2026, 11, 16),
+        to: utc(2026, 11, 19),
+        grain: "day",
+      });
+      const income = report.sections.find((section) => section.key === "INCOME")!;
+      expect(income.rows.some((row) => row.accountId === parent.id)).toBe(false);
+    });
+
+    it("changes no total: the section is what it always was", async () => {
+      const { children } = await studioSales();
+      await sell(children[0].id, utc(2026, 11, 17), "800.00");
+      await sell(children[1].id, utc(2026, 11, 18), "600.00");
+      await earn(utc(2026, 11, 18), "50.00");
+
+      const [daily, plain] = await Promise.all([
+        profitAndLossByPeriod({
+          companyId: fixture.company.id,
+          from: utc(2026, 11, 16),
+          to: utc(2026, 11, 19),
+          grain: "day",
+        }),
+        profitAndLoss({
+          companyId: fixture.company.id,
+          from: utc(2026, 11, 16),
+          to: utc(2026, 11, 19),
+        }),
+      ]);
+
+      expect(daily.income.total.toFixed(2)).toBe("1450.00");
+      expect(daily.income.total.toFixed(2)).toBe(plain.income.toFixed(2));
+      expect(daily.netIncome.total.toFixed(2)).toBe(plain.netIncome.toFixed(2));
+    });
   });
 
   /**

@@ -6,7 +6,12 @@ import {
   withParentNames,
 } from "@/lib/ledger/account-tree";
 import { updateAccount } from "@/lib/ledger/edit-account";
-import { amountTree, sidesTree, typedSidesTree } from "@/lib/reports/tree";
+import {
+  amountTree,
+  sidesTree,
+  typedSidesTree,
+  withParentsOfVisible,
+} from "@/lib/reports/tree";
 import { postJournalEntry } from "@/lib/ledger/post";
 import { profitAndLoss } from "@/lib/reports/profit-loss";
 import { trialBalance } from "@/lib/ledger/reports";
@@ -348,6 +353,55 @@ describe("parent and sub-accounts", () => {
       expect(rollUp.row.accountId).toBe(parent.id);
       expect(rollUp.total?.debit.toFixed(2)).toBe("350.00");
       expect(nodes.find((node) => node.row.accountId === child.id)!.depth).toBe(1);
+    });
+  });
+
+  describe("keeping a parent its children still need", () => {
+    const rows = [
+      { accountId: "p", code: "4100", parentId: null },
+      { accountId: "c1", code: "4115", parentId: "p" },
+      { accountId: "c2", code: "4116", parentId: "p" },
+      { accountId: "other", code: "4200", parentId: null },
+    ];
+
+    it("brings back a parent dropped for having no figure of its own", () => {
+      // The case every imported chart hits: the parent is a heading, so it
+      // has nothing posted to it and the zero filter takes it out — and the
+      // children it was grouping lose their subtotal with it.
+      const visible = rows.filter((row) => row.accountId !== "p");
+      expect(withParentsOfVisible(rows, visible).map((row) => row.code)).toEqual([
+        "4100",
+        "4115",
+        "4116",
+        "4200",
+      ]);
+    });
+
+    it("leaves a parent out when none of its children survived", () => {
+      const visible = rows.filter((row) => row.accountId === "other");
+      expect(withParentsOfVisible(rows, visible).map((row) => row.code)).toEqual(["4200"]);
+    });
+
+    it("returns the same list, untouched, when nothing is missing", () => {
+      const visible = rows.slice();
+      expect(withParentsOfVisible(rows, visible)).toBe(visible);
+
+      const flat = [{ accountId: "x", code: "4000", parentId: null }];
+      expect(withParentsOfVisible(flat, flat)).toBe(flat);
+    });
+
+    it("re-adds the parent in chart order, not at the end", () => {
+      // The reports sort by code before filtering; a parent appended after its
+      // own children reads as a mistake and breaks the roll-up's placement.
+      const visible = [
+        { accountId: "c2", code: "4116", parentId: "p" },
+        { accountId: "other", code: "4200", parentId: null },
+      ];
+      expect(withParentsOfVisible(rows, visible).map((row) => row.code)).toEqual([
+        "4100",
+        "4116",
+        "4200",
+      ]);
     });
   });
 

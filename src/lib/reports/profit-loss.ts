@@ -1,6 +1,7 @@
 import type { AccountSubtype } from "@prisma/client";
 import { money, type Money } from "@/lib/money";
 import { balancesByAccount, type AccountBalanceRow } from "./balances";
+import { withParentsOfVisible } from "./tree";
 
 /**
  * Profit & Loss (SPEC §12.1). Accrual basis, which is the required one: the
@@ -60,7 +61,12 @@ export async function profitAndLoss(options: {
     types: ["INCOME", "EXPENSE"],
   });
 
-  const visible = rows.filter((row) => options.includeZeroRows || !row.amount.isZero());
+  // A parent whose own balance is nil is kept when a child of it survived:
+  // otherwise its children flatten and the subtotal goes with it.
+  const visible = withParentsOfVisible(
+    rows,
+    rows.filter((row) => options.includeZeroRows || !row.amount.isZero()),
+  );
 
   const sections: PlSection[] = (
     ["INCOME", "COST_OF_SALES", "EXPENSES", "OTHER_INCOME", "OTHER_EXPENSE"] as const

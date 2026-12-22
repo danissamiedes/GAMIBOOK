@@ -88,7 +88,10 @@ export function TaskDialog({
       <dialog
         ref={dialog}
         open={autoOpen ? true : undefined}
-        className="w-[min(32rem,92vw)] rounded-lg border border-slate-200 bg-white p-0 text-slate-900 backdrop:bg-slate-900/40 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+        // `m-auto` restores the centring a modal <dialog> does for itself:
+        // Tailwind's preflight sets `dialog { margin: 0 }`, which lands it in
+        // the top-left corner of the viewport.
+        className="m-auto w-[min(32rem,92vw)] rounded-lg border border-slate-200 bg-white p-0 text-slate-900 backdrop:bg-slate-900/40 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
       >
         <form
           action={action}

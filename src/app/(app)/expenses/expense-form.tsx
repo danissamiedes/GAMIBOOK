@@ -6,6 +6,8 @@ import { firstCodingAccount, type AccountGroup } from "@/lib/ledger/coding-accou
 import { CodingLineEditor, type CodingLine } from "@/components/coding-line-editor";
 import type { ClassOption } from "@/lib/classes/classes";
 import { Button, Card, Field, Input, Select } from "@/components/ui";
+import { PartyQuickAdd } from "@/components/party-quick-add";
+import { SUPPORTED_CURRENCIES } from "@/lib/currency";
 
 type Option = { id: string; code: string; name: string };
 type Party = { id: string; name: string; defaultCurrency: string };
@@ -52,6 +54,7 @@ export function ExpenseForm({
   compact = false,
   parties,
   partyLabel,
+  partyKind = "REGULAR",
   partyRequired,
   accounts,
   classes = [],
@@ -91,6 +94,8 @@ export function ExpenseForm({
   compact?: boolean;
   parties: Party[];
   partyLabel: string;
+  /** Which list "+ New" adds to: a supplier, or somebody on the time clock. */
+  partyKind?: "REGULAR" | "CONSULTANT";
   partyRequired: boolean;
   /** The whole chart, grouped — not only the expense accounts (SPEC §8.2). */
   accounts: AccountGroup[];
@@ -214,18 +219,20 @@ export function ExpenseForm({
             label={partyLabel}
             hint={partyRequired ? "Required — this is who you owe." : undefined}
           >
-            <Select
+            {/* The picker, with "+ New" beside it: a receipt in hand from
+                somebody not on the list yet is the commonest reason an
+                expense gets coded to the wrong vendor. */}
+            <PartyQuickAdd
               name="vendorId"
+              kind={partyKind}
+              options={parties}
               defaultValue={editing?.vendorId ?? prefill?.vendorId ?? ""}
               required={partyRequired}
-            >
-              <option value="">{partyRequired ? "Select…" : "None"}</option>
-              {parties.map((party) => (
-                <option key={party.id} value={party.id}>
-                  {party.name}
-                </option>
-              ))}
-            </Select>
+              noneLabel={partyRequired ? "Select…" : "None"}
+              defaultCurrency={baseCurrency}
+              currencies={SUPPORTED_CURRENCIES}
+              newHref={partyKind === "CONSULTANT" ? "/consultants/new" : "/vendors/new"}
+            />
           </Field>
           {kindChoice ? null : kind === "BILL" ? (
             <Field label="Due date">

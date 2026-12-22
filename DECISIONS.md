@@ -4577,3 +4577,37 @@ is a printed line rather than a figure anything sums — `Total income` is what
 it always was. The fix is in one helper that all four P&L views share (plain,
 by month, by day, by class), because a subtotal appearing on one report and not
 another is how two reports come to disagree.
+
+## A vendor can be added without leaving the expense
+
+**The pop-out does not navigate, and that is the whole feature.** The moment
+this exists for is a receipt in hand from somebody not on the list yet, with
+the date, reference and coding already typed. Sending that person to the
+Vendors screen loses all of it, so in practice they code the expense to the
+wrong vendor instead. So the action returns the new vendor rather than
+redirecting or revalidating, and the only things that change on the page are
+the list and what is selected in it.
+
+**Two fields, not the whole vendor form.** A name and the currency they bill
+in is what an expense needs; terms, address and the email settings have
+defaults and a page of their own. "More fields" links to that page for anyone
+who wants it now.
+
+**A name already on the list selects it rather than making a second.** Matched
+without regard to case, because two vendors spelled the same way are a
+reconciliation problem later and nobody means to make one. The pop-out says
+which of the two happened.
+
+**The dialog's fields carry no `name` attribute.** A modal `<dialog>` is
+painted in the top layer but still sits inside the expense form in the DOM, so
+a named input there would be posted with the expense. The two values are read
+off refs.
+
+**It checks the section itself.** A Server Action is a public endpoint whatever
+the page around it renders, and a consultant is not a vendor for permissions —
+`CONSULTANTS` and `VENDORS` are different sections, so which one is checked
+follows the kind being added rather than the caller's word for it.
+
+**`m-auto` on both dialogs.** Tailwind's preflight sets `dialog { margin: 0 }`,
+which overrides the centring a modal dialog does for itself and drops it in the
+top-left corner. "Add task" had been rendering that way too.

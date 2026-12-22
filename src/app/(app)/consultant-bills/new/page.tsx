@@ -53,6 +53,7 @@ export default async function NewConsultantBillPage({
         editing={null}
         parties={consultants}
         partyLabel="Consultant"
+        partyKind="CONSULTANT"
         partyRequired
         accounts={accounts}
         classes={classes}

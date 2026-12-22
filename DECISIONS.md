@@ -4640,3 +4640,23 @@ SALES and a vendor under VENDORS, and a Server Action that is a public
 endpoint cannot be talked into the wrong one by its caller. The sales screens
 show the currency beside the name, so a quick-added customer reads the same
 way as the rest of the list.
+
+## Dates and a vendor on the expenses list
+
+The expenses list is the screen somebody opens to answer a question — what
+did we pay this vendor in November? — and the answer used to be scrolling.
+It takes the period dropdown every other screen uses, so "Last month" means
+the same dates here as on a report, plus a vendor dropdown listing every
+vendor the section may see rather than only the ones on the page: the point
+of a filter is to find what is not already in front of you.
+
+Three things follow the filters rather than ignoring them: the Direct
+expenses and Bills tabs keep them when you switch, the Export to Excel link
+carries them, and the empty state says it is the filter that is empty, not
+the book. An export that quietly held a year while the screen held a month
+would be believed, so the screen and the route share one `expenseFilters`.
+
+The query changed shape while doing it. The page used to take the hundred
+most recent rows of both kinds and then split them in memory, so a busy month
+of bills could push direct expenses off a list that said nothing about it.
+It now asks for one kind, one page at a time, with a count beside it.

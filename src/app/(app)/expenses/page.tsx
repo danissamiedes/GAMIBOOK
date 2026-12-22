@@ -13,13 +13,19 @@ import { formatAccountingDate, today } from "@/lib/dates";
 import { formatMoney } from "@/lib/currency";
 import { PostingError } from "@/lib/errors";
 import { withParentNames } from "@/lib/ledger/account-tree";
+import { PeriodFields } from "@/components/period-select";
+import { pageHref, pageSummary, readPage } from "@/lib/pagination";
+import { isoDate } from "@/lib/dates";
+import { expenseFilters, filterQuery } from "./filters";
 import {
   Alert,
   Button,
   Card,
   DataTable,
   EmptyState,
+  Field,
   PageHeader,
+  Pagination,
   Select,
 } from "@/components/ui";
 import { ListTaskDialog, TaskCell, openTaskCounts } from "@/components/list-tasks";
@@ -37,6 +43,12 @@ export default async function ExpensesPage({
   searchParams: Promise<{
     error?: string;
     tab?: string;
+    period?: string;
+    from?: string;
+    to?: string;
+    vendorId?: string;
+    page?: string;
+    size?: string;
     edit?: string;
     saved?: string;
     delete?: string;
@@ -49,26 +61,41 @@ export default async function ExpensesPage({
   const scope = await sectionScope("VENDORS");
   const params = await searchParams;
   const tab = params.tab === "bill" ? "bill" : "direct";
+  const paging = readPage(params);
 
-  const [company, paymentAccounts, expenses] = await Promise.all([
-    prisma.company.findFirstOrThrow({ where: { id: scope.companyId } }),
+  const company = await prisma.company.findFirstOrThrow({ where: { id: scope.companyId } });
+  // One tab at a time, and one page of it: the list used to take the hundred
+  // most recent of both kinds and then split them, so a busy month of bills
+  // could push the direct expenses off a screen that said nothing about it.
+  const filters = expenseFilters(params, scope.where, today(), company.fiscalYearStartMonth);
+
+  const [paymentAccounts, vendors, rows, matching] = await Promise.all([
     prisma.account.findMany({
       where: { ...scope.where, isActive: true, subtype: { in: ["CASH", "CREDIT_CARD"] } },
       orderBy: { code: "asc" },
-    }).then((rows) => withParentNames(scope.companyId, rows)),
+    }).then((accounts) => withParentNames(scope.companyId, accounts)),
+    // Every vendor this section may see, not only the ones on this page: the
+    // point of the filter is to find the rows that are not in front of you.
+    prisma.vendor.findMany({
+      where: { ...scope.where, kind: "REGULAR" },
+      select: { id: true, name: true, isActive: true },
+      orderBy: { name: "asc" },
+    }),
     prisma.expense.findMany({
-      // Regular vendors only: a consultant's bill belongs to the Consultants
-      // section, and this section must not see consultant information at all.
-      where: { ...scope.where, OR: [{ vendorId: null }, { vendor: { kind: "REGULAR" } }] },
+      where: filters.where,
       include: {
         vendor: { select: { name: true } },
         applications: { include: { billPayment: { select: { reversedAt: true } } } },
         receipt: { select: { id: true } },
       },
       orderBy: [{ date: "desc" }, { createdAt: "desc" }],
-      take: 100,
+      skip: paging.skip,
+      take: paging.take,
     }),
+    prisma.expense.count({ where: filters.where }),
   ]);
+  const expenses = rows;
+  const query = filterQuery(params);
 
   /*
    * Deletability for the whole list, worked out with the same rule the delete
@@ -200,9 +227,9 @@ export default async function ExpensesPage({
     redirect("/expenses?tab=bill");
   }
 
-  const bills = expenses.filter((expense) => expense.kind === "BILL");
-  const direct = expenses.filter((expense) => expense.kind === "DIRECT");
-  const rows = tab === "bill" ? bills : direct;
+  const summary = pageSummary(paging, matching, tab === "bill" ? "bill" : "expense");
+  const vendorName = vendors.find((vendor) => vendor.id === filters.vendorId)?.name ?? null;
+  const filtered = filters.period.active || Boolean(filters.vendorId);
 
   return (
     <>
@@ -270,10 +297,10 @@ export default async function ExpensesPage({
       ) : null}
 
       <div className="mb-4 flex gap-2">
-        <Link href="/expenses?tab=direct">
+        <Link href={`/expenses?${filterQuery({ ...params, tab: "direct" })}`}>
           <Button variant={tab === "direct" ? "primary" : "secondary"}>Direct expenses</Button>
         </Link>
-        <Link href="/expenses?tab=bill">
+        <Link href={`/expenses?${filterQuery({ ...params, tab: "bill" })}`}>
           <Button variant={tab === "bill" ? "primary" : "secondary"}>Bills</Button>
         </Link>
         <Link href={`/expenses/new?tab=${tab}`} className="ml-auto">
@@ -282,18 +309,59 @@ export default async function ExpensesPage({
         <Link href="/expenses/import">
           <Button variant="secondary">Import from spreadsheet</Button>
         </Link>
-        <a href={`/expenses/export?tab=${tab}`}>
+        {/* The spreadsheet is what is on the screen, filters and all. */}
+        <a href={`/expenses/export?${query}`}>
           <Button variant="secondary">Export to Excel</Button>
         </a>
       </div>
 
+      <Card className="mb-4">
+        {/* A GET form, so the filters are in the address and a narrowed list
+            is a link somebody can send. */}
+        <form className="flex flex-wrap items-end gap-3">
+          <input type="hidden" name="tab" value={tab} />
+          <PeriodFields
+            value={filters.period.key}
+            from={filters.period.from ? isoDate(filters.period.from) : ""}
+            to={filters.period.to ? isoDate(filters.period.to) : ""}
+          />
+          <Field label="Vendor">
+            <Select name="vendorId" defaultValue={filters.vendorId} className="w-56">
+              <option value="">All vendors</option>
+              {vendors.map((vendor) => (
+                <option key={vendor.id} value={vendor.id}>
+                  {vendor.name}
+                  {vendor.isActive ? "" : " (inactive)"}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Button type="submit">Apply</Button>
+          {filtered ? (
+            <Link
+              href={`/expenses?tab=${tab}`}
+              className="inline-flex h-9 items-center rounded-md px-3 text-sm font-medium text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+            >
+              Clear
+            </Link>
+          ) : null}
+        </form>
+      </Card>
+
       <Card>
           {rows.length === 0 ? (
+            filtered ? (
+              <EmptyState title="Nothing matches those filters">
+                {filters.period.label} · {vendorName ?? "All vendors"}. Widen the
+                dates or choose another vendor — Clear puts the whole list back.
+              </EmptyState>
+            ) : (
             <EmptyState title={tab === "bill" ? "No bills recorded" : "No direct expenses recorded"}>
               {tab === "bill"
                 ? "A bill is something you owe and will pay later, so it sits in accounts payable until you do. Record the first one with the button above."
                 : "A direct expense is paid as you record it — no payable, one entry. Use a bill instead when the money leaves later."}
             </EmptyState>
+            )
           ) : (
             <DataTable>
               <thead>
@@ -408,6 +476,13 @@ export default async function ExpensesPage({
                 ))}
               </tbody>
             </DataTable>
+          )}
+          {rows.length === 0 ? null : (
+            <Pagination
+              summary={summary}
+              previousHref={pageHref("/expenses", params, paging.page - 1)}
+              nextHref={pageHref("/expenses", params, paging.page + 1)}
+            />
           )}
         </Card>
 

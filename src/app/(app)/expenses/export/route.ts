@@ -2,6 +2,8 @@ import { sectionScope } from "@/lib/session-scope";
 import { prisma } from "@/lib/db";
 import { writeAudit } from "@/lib/audit";
 import { buildExpensesWorkbook, expensesFilename } from "@/lib/exports/expenses-workbook";
+import { expenseFilters } from "../filters";
+import { today } from "@/lib/dates";
 
 /**
  * The direct expenses or bills list, as a spreadsheet.
@@ -10,26 +12,26 @@ import { buildExpensesWorkbook, expensesFilename } from "@/lib/exports/expenses-
  * regular vendors only. A consultant's bill belongs to the Consultants section
  * and must not leave through here — an export is the easiest place to
  * accidentally widen access, because nobody sees the rows go by.
+ *
+ * It carries the screen's filters, because a spreadsheet that quietly held a
+ * year when the list on screen held a month would be believed.
  */
 export async function GET(request: Request) {
   const scope = await sectionScope("VENDORS");
-  const kind = new URL(request.url).searchParams.get("tab") === "bill" ? "BILL" : "DIRECT";
+  const url = new URL(request.url);
+  const params = Object.fromEntries(url.searchParams);
 
-  const [company, expenses] = await Promise.all([
-    prisma.company.findFirstOrThrow({
-      where: { id: scope.companyId },
-      select: { name: true },
-    }),
-    prisma.expense.findMany({
-      where: {
-        ...scope.where,
-        kind,
-        OR: [{ vendorId: null }, { vendor: { kind: "REGULAR" } }],
-      },
-      include: { vendor: { select: { name: true } } },
-      orderBy: [{ date: "desc" }, { createdAt: "desc" }],
-    }),
-  ]);
+  const company = await prisma.company.findFirstOrThrow({
+    where: { id: scope.companyId },
+    select: { name: true, fiscalYearStartMonth: true },
+  });
+  const { kind, where } = expenseFilters(params, scope.where, today(), company.fiscalYearStartMonth);
+
+  const expenses = await prisma.expense.findMany({
+    where,
+    include: { vendor: { select: { name: true } } },
+    orderBy: [{ date: "desc" }, { createdAt: "desc" }],
+  });
 
   const bytes = await buildExpensesWorkbook({
     kind,

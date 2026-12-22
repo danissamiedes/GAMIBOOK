@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { signIn } from "./helpers";
+import { signIn, pickParty } from "./helpers";
 
 /**
  * Credit notes (SPEC §8.5), in both sections. Recording posts; applying does
@@ -15,16 +15,19 @@ test("a vendor credit is recorded, applied to a bill, taken off and voided", asy
   // ---- A bill for it to answer -----------------------------------------
   await page.goto("/expenses/new?tab=bill");
   await expect(page.getByRole("heading", { name: "Record a bill" })).toBeVisible();
-  const vendorSelect = page.locator("select[name='vendorId']");
   // Whichever vendor the seed happens to put first: the credit has to be
   // raised against the same one, so it is read off rather than assumed.
-  const vendorId = await vendorSelect.locator("option").nth(1).getAttribute("value");
-  await vendorSelect.selectOption(vendorId!);
+  // Not by position: the picker's first rows are an empty one and "+ New",
+  // which opens the pop-out rather than choosing anybody.
+  const vendorId = await pickParty(page);
   await page.locator("input[name='reference']").fill(`BILL-${stamp}`);
   await page.locator("input[name='line-0-amount']").fill("10000");
   await page.locator("input[name='description']").fill(`Lumber ${stamp}`);
   await page.getByRole("button", { name: "Record it" }).click();
-  await expect(page).toHaveURL(/\/expenses\/[a-z0-9]+/);
+  // An id, not just any segment: /expenses/new matches a loose pattern and
+  // would be read as the saved bill before the form has submitted — which is
+  // how this test used to carry the empty form around as `billUrl`.
+  await expect(page).toHaveURL(/\/expenses\/[a-z0-9]{20,}/);
   const billUrl = page.url();
 
   // ---- Record the credit -----------------------------------------------

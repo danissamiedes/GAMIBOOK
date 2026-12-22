@@ -2,10 +2,22 @@ import Link from "next/link";
 import { pageTitle } from "@/lib/brand";
 import { prisma } from "@/lib/db";
 import { companyScope, sectionScope } from "@/lib/session-scope";
-import { formatAccountingDate } from "@/lib/dates";
+import { formatAccountingDate, isoDate, today } from "@/lib/dates";
+import { PeriodFields } from "@/components/period-select";
+import { resolvePeriod } from "@/lib/reports/date-filter";
+import { accountingDate } from "@/lib/ledger/post";
 import { formatMoney } from "@/lib/currency";
 import { money, sum } from "@/lib/money";
-import { Alert, Button, Card, DataTable, EmptyState, PageHeader } from "@/components/ui";
+import {
+  Alert,
+  Button,
+  Card,
+  DataTable,
+  EmptyState,
+  Field,
+  PageHeader,
+  Select,
+} from "@/components/ui";
 import { PARTIES, readParty, type PartyKey } from "./party";
 
 export const metadata = { title: pageTitle("Credit notes") };
@@ -28,7 +40,16 @@ const STATUS_STYLES: Record<string, string> = {
 export default async function VendorCreditsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ party?: string; saved?: string; voided?: string; error?: string }>;
+  searchParams: Promise<{
+    party?: string;
+    period?: string;
+    from?: string;
+    to?: string;
+    vendorId?: string;
+    saved?: string;
+    voided?: string;
+    error?: string;
+  }>;
 }) {
   const params = await searchParams;
   const party = readParty(params.party);
@@ -41,12 +62,45 @@ export default async function VendorCreditsPage({
     full.hasSection(PARTIES[key].section),
   );
 
-  const credits = await prisma.vendorCredit.findMany({
-    where: { ...scope.where, vendor: { kind: config.kind } },
-    include: { vendor: { select: { id: true, name: true } } },
-    orderBy: [{ date: "desc" }, { createdAt: "desc" }],
-    take: 200,
+  const company = await prisma.company.findFirstOrThrow({
+    where: { id: scope.companyId },
+    select: { fiscalYearStartMonth: true },
   });
+  const period = resolvePeriod(params, today(), company.fiscalYearStartMonth);
+  const vendorId = String(params.vendorId || "");
+
+  const [parties, credits] = await Promise.all([
+    // Everyone of this kind the section may see, not only those with a credit
+    // note on this page.
+    prisma.vendor.findMany({
+      where: { ...scope.where, kind: config.kind },
+      select: { id: true, name: true, isActive: true },
+      orderBy: { name: "asc" },
+    }),
+    prisma.vendorCredit.findMany({
+      where: {
+        ...scope.where,
+        // The kind stays on the query whatever the filter asks for: this is
+        // the line between the two sections, not a convenience.
+        vendor: { kind: config.kind },
+        ...(vendorId ? { vendorId } : {}),
+        ...(period.from || period.to
+          ? {
+              date: {
+                ...(period.from ? { gte: accountingDate(period.from) } : {}),
+                ...(period.to ? { lte: accountingDate(period.to) } : {}),
+              },
+            }
+          : {}),
+      },
+      include: { vendor: { select: { id: true, name: true } } },
+      orderBy: [{ date: "desc" }, { createdAt: "desc" }],
+      take: 200,
+    }),
+  ]);
+
+  const filtered = period.active || Boolean(vendorId);
+  const partyName = parties.find((one) => one.id === vendorId)?.name ?? null;
 
   const unused = sum(
     credits.filter((credit) => credit.status !== "VOID").map((credit) => money(credit.balance)),
@@ -98,8 +152,55 @@ export default async function VendorCreditsPage({
         ) : null}
       </div>
 
+      <Card className="mb-4">
+        {/* A GET form, so the filters are in the address and a narrowed list
+            is a link somebody can send. The tab rides along hidden: these two
+            lists are different sections, and a filter must not move you
+            between them. */}
+        <form className="flex flex-wrap items-end gap-3">
+          <input type="hidden" name="party" value={party} />
+          <PeriodFields
+            key={`${period.key}-${period.from?.getTime() ?? ""}-${period.to?.getTime() ?? ""}`}
+            value={period.key}
+            from={period.from ? isoDate(period.from) : ""}
+            to={period.to ? isoDate(period.to) : ""}
+          />
+          <Field label={config.noun}>
+            <Select
+              key={vendorId || "all"}
+              name="vendorId"
+              defaultValue={vendorId}
+              className="w-56"
+            >
+              <option value="">All {config.plural.toLowerCase()}</option>
+              {parties.map((one) => (
+                <option key={one.id} value={one.id}>
+                  {one.name}
+                  {one.isActive ? "" : " (inactive)"}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Button type="submit">Apply</Button>
+          {filtered ? (
+            <Link
+              href={`/vendor-credits?party=${party}`}
+              className="inline-flex h-9 items-center rounded-md px-3 text-sm font-medium text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+            >
+              Clear
+            </Link>
+          ) : null}
+        </form>
+      </Card>
+
       <Card>
         {credits.length === 0 ? (
+          filtered ? (
+          <EmptyState title="Nothing matches those filters">
+            {period.label} · {partyName ?? `All ${config.plural.toLowerCase()}`}. Widen the
+            dates or choose another {config.noun.toLowerCase()} — Clear puts the whole list back.
+          </EmptyState>
+          ) : (
           <EmptyState
             title="No credit notes yet"
             action={{ href: `/vendor-credits/new?party=${party}`, label: "Record a credit note" }}
@@ -108,6 +209,7 @@ export default async function VendorCreditsPage({
             the invoice. Recording one debits accounts payable straight away; which bill it pays
             off is a separate, later decision.
           </EmptyState>
+          )
         ) : (
           <DataTable>
             <thead>

@@ -4716,3 +4716,26 @@ you asked for.
 All three sales and purchase lists now read the same way: whole-book dropdown,
 Apply, Clear, and an empty state that names what was asked for rather than
 claiming the book is empty.
+
+## The last three lists, and a sequence nobody had
+
+Purchase orders had status and vendor and wanted dates; sales orders had
+nothing; credit notes had nothing but their two tabs. All three now carry the
+period dropdown, and sales orders and credit notes carry their party picker
+too. Two things are deliberate: a credit note's tab rides along hidden,
+because the two tabs are two *sections* and a filter must never move somebody
+between them; and purchase orders' "Reset" is now "Clear", because five
+screens doing one thing should use one word for it.
+
+Writing the tests turned up the bug behind a failure that had been written off
+as pre-existing for weeks. Purchase orders shipped with `PURCHASE_ORDER` added
+to the sequences a *new* company is given, and nothing was done for the
+companies that already existed — so issuing a purchase order on any older book
+threw "No PURCHASE_ORDER sequence configured" and left it a draft. Sales
+orders had had the same gap, patched at the time by a loose SQL file somebody
+had to remember to run. Both are a migration now, idempotent, and the dev seed
+grew the row it was missing.
+
+The second failure was the test's own: it waited for `/expenses/[a-z0-9]+`,
+which `/expenses/new` satisfies, so it carried the empty form around as the
+bill it had just recorded.

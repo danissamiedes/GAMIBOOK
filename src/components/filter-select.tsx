@@ -29,6 +29,11 @@ export function FilterSelect({
   return (
     <Field label={label}>
       <Select
+        // Keyed on what it is showing. It is uncontrolled, and the client
+        // router keeps a component mounted across a navigation it thinks is
+        // the same screen — so without this, Clear would empty the list and
+        // leave the old answer sitting in the box.
+        key={value}
         name={name}
         defaultValue={value}
         className={className}

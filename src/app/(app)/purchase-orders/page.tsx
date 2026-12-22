@@ -2,7 +2,10 @@ import { pageTitle } from "@/lib/brand";
 import Link from "next/link";
 import { prisma } from "@/lib/db";
 import { sectionScope } from "@/lib/session-scope";
-import { formatAccountingDate } from "@/lib/dates";
+import { formatAccountingDate, isoDate, today } from "@/lib/dates";
+import { PeriodFields } from "@/components/period-select";
+import { resolvePeriod } from "@/lib/reports/date-filter";
+import { accountingDate } from "@/lib/ledger/post";
 import { formatMoney } from "@/lib/currency";
 import {
   Alert,
@@ -47,6 +50,10 @@ export default async function PurchaseOrdersPage({
   searchParams: Promise<{
     status?: string;
     vendor?: string;
+    period?: string;
+    from?: string;
+    to?: string;
+    size?: string;
     page?: string;
     saved?: string;
     deleted?: string;
@@ -59,18 +66,29 @@ export default async function PurchaseOrdersPage({
   const status = STATUS_OPTIONS.some((option) => option.value === params.status)
     ? params.status!
     : "ALL";
+  const page = readPage(params);
+  const company = await prisma.company.findFirstOrThrow({
+    where: { id: scope.companyId },
+    select: { baseCurrency: true, fiscalYearStartMonth: true },
+  });
+  // The same period resolver the reports use, on the date the order carries.
+  const period = resolvePeriod(params, today(), company.fiscalYearStartMonth);
+
   const where = {
     ...scope.where,
     ...(status === "ALL" ? {} : { status: status as "DRAFT" | "ISSUED" | "RECEIVED" | "CANCELLED" }),
     ...(params.vendor && params.vendor !== "ALL" ? { vendorId: params.vendor } : {}),
+    ...(period.from || period.to
+      ? {
+          orderDate: {
+            ...(period.from ? { gte: accountingDate(period.from) } : {}),
+            ...(period.to ? { lte: accountingDate(period.to) } : {}),
+          },
+        }
+      : {}),
   };
 
-  const page = readPage(params);
-  const [company, vendors, total, orders] = await Promise.all([
-    prisma.company.findFirstOrThrow({
-      where: { id: scope.companyId },
-      select: { baseCurrency: true },
-    }),
+  const [vendors, total, orders] = await Promise.all([
     prisma.vendor.findMany({
       where: { ...scope.where, kind: "REGULAR" },
       orderBy: { name: "asc" },
@@ -116,6 +134,12 @@ export default async function PurchaseOrdersPage({
 
       <Card className="mb-4">
         <form className="flex flex-wrap items-end gap-3">
+          <PeriodFields
+            key={`${period.key}-${period.from?.getTime() ?? ""}-${period.to?.getTime() ?? ""}`}
+            value={period.key}
+            from={period.from ? isoDate(period.from) : ""}
+            to={period.to ? isoDate(period.to) : ""}
+          />
           <FilterSelect name="status" label="Status" value={status} options={STATUS_OPTIONS} />
           <FilterSelect
             name="vendor"
@@ -127,9 +151,10 @@ export default async function PurchaseOrdersPage({
             ]}
           />
           <Button type="submit">Apply</Button>
+          {/* "Clear" on every other filtered list; one word for one thing. */}
           <Link href="/purchase-orders">
             <Button type="button" variant="ghost">
-              Reset
+              Clear
             </Button>
           </Link>
         </form>

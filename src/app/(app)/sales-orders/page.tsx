@@ -2,7 +2,10 @@ import { pageTitle } from "@/lib/brand";
 import Link from "next/link";
 import { prisma } from "@/lib/db";
 import { sectionScope } from "@/lib/session-scope";
-import { formatAccountingDate } from "@/lib/dates";
+import { formatAccountingDate, isoDate, today } from "@/lib/dates";
+import { PeriodFields } from "@/components/period-select";
+import { resolvePeriod } from "@/lib/reports/date-filter";
+import { accountingDate } from "@/lib/ledger/post";
 import { formatMoney } from "@/lib/currency";
 import {
   Alert,
@@ -10,8 +13,10 @@ import {
   Card,
   DataTable,
   EmptyState,
+  Field,
   PageHeader,
   Pagination,
+  Select,
 } from "@/components/ui";
 import { pageHref, pageSummary, readPage } from "@/lib/pagination";
 
@@ -28,25 +33,65 @@ const STATUS_STYLES: Record<string, string> = {
 export default async function SalesOrdersPage({
   searchParams,
 }: {
-  searchParams: Promise<{ page?: string; deleted?: string }>;
+  searchParams: Promise<{
+    period?: string;
+    from?: string;
+    to?: string;
+    customerId?: string;
+    page?: string;
+    size?: string;
+    deleted?: string;
+  }>;
 }) {
   const scope = await sectionScope("SALES");
 
   const params = await searchParams;
   const page = readPage(params);
-  const total = await prisma.salesOrder.count({ where: scope.where });
-  const summary = pageSummary(page, total, "order");
 
-  const orders = await prisma.salesOrder.findMany({
-    where: scope.where,
-    include: {
-      customer: { select: { name: true } },
-      invoice: { select: { id: true, invoiceNumber: true } },
-    },
-    orderBy: [{ orderDate: "desc" }, { createdAt: "desc" }],
-    skip: page.skip,
-    take: page.take,
+  const company = await prisma.company.findFirstOrThrow({
+    where: { id: scope.companyId },
+    select: { fiscalYearStartMonth: true },
   });
+  // The same period resolver the reports use, on the date the order carries.
+  const period = resolvePeriod(params, today(), company.fiscalYearStartMonth);
+  const customerId = String(params.customerId || "");
+
+  const where = {
+    ...scope.where,
+    ...(customerId ? { customerId } : {}),
+    ...(period.from || period.to
+      ? {
+          orderDate: {
+            ...(period.from ? { gte: accountingDate(period.from) } : {}),
+            ...(period.to ? { lte: accountingDate(period.to) } : {}),
+          },
+        }
+      : {}),
+  };
+
+  const [customers, total, orders] = await Promise.all([
+    // Every customer in the book, not only the ones on this page.
+    prisma.customer.findMany({
+      where: scope.where,
+      select: { id: true, name: true, isActive: true },
+      orderBy: { name: "asc" },
+    }),
+    prisma.salesOrder.count({ where }),
+    prisma.salesOrder.findMany({
+      where,
+      include: {
+        customer: { select: { name: true } },
+        invoice: { select: { id: true, invoiceNumber: true } },
+      },
+      orderBy: [{ orderDate: "desc" }, { createdAt: "desc" }],
+      skip: page.skip,
+      take: page.take,
+    }),
+  ]);
+
+  const summary = pageSummary(page, total, "order");
+  const filtered = period.active || Boolean(customerId);
+  const customerName = customers.find((c) => c.id === customerId)?.name ?? null;
 
   const agreed = orders
     .filter((order) => order.status === "CONFIRMED")
@@ -70,10 +115,58 @@ export default async function SalesOrdersPage({
         </Alert>
       ) : null}
 
+      <Card className="mb-4">
+        {/* A GET form, so the filters are in the address and a narrowed list
+            is a link somebody can send. */}
+        <form className="flex flex-wrap items-end gap-3">
+          {/* Keyed on what it is showing: these fields are uncontrolled, and
+              the client router keeps a component mounted across a navigation
+              it thinks is the same screen. */}
+          <PeriodFields
+            key={`${period.key}-${period.from?.getTime() ?? ""}-${period.to?.getTime() ?? ""}`}
+            value={period.key}
+            from={period.from ? isoDate(period.from) : ""}
+            to={period.to ? isoDate(period.to) : ""}
+          />
+          <Field label="Customer">
+            <Select
+              key={customerId || "all"}
+              name="customerId"
+              defaultValue={customerId}
+              className="w-56"
+            >
+              <option value="">All customers</option>
+              {customers.map((customer) => (
+                <option key={customer.id} value={customer.id}>
+                  {customer.name}
+                  {customer.isActive ? "" : " (inactive)"}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Button type="submit">Apply</Button>
+          {filtered ? (
+            <Link
+              href="/sales-orders"
+              className="inline-flex h-9 items-center rounded-md px-3 text-sm font-medium text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+            >
+              Clear
+            </Link>
+          ) : null}
+        </form>
+      </Card>
+
       {orders.length === 0 ? (
-        <EmptyState title="No sales orders yet">
-          Use one when work is agreed but not yet billable.
-        </EmptyState>
+        filtered ? (
+          <EmptyState title="Nothing matches those filters">
+            {period.label} · {customerName ?? "All customers"}. Widen the dates
+            or choose another customer — Clear puts the whole list back.
+          </EmptyState>
+        ) : (
+          <EmptyState title="No sales orders yet">
+            Use one when work is agreed but not yet billable.
+          </EmptyState>
+        )
       ) : (
         <>
           <Card className="mb-4">

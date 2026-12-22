@@ -320,13 +320,24 @@ export default async function ExpensesPage({
             is a link somebody can send. */}
         <form className="flex flex-wrap items-end gap-3">
           <input type="hidden" name="tab" value={tab} />
+          {/* Keyed on what it is showing: these fields are uncontrolled, and
+              the client router keeps a component mounted across a navigation
+              it thinks is the same screen. */}
           <PeriodFields
+            key={`${filters.period.key}-${filters.period.from?.getTime() ?? ""}-${
+              filters.period.to?.getTime() ?? ""
+            }`}
             value={filters.period.key}
             from={filters.period.from ? isoDate(filters.period.from) : ""}
             to={filters.period.to ? isoDate(filters.period.to) : ""}
           />
           <Field label="Vendor">
-            <Select name="vendorId" defaultValue={filters.vendorId} className="w-56">
+            <Select
+              key={filters.vendorId || "all"}
+              name="vendorId"
+              defaultValue={filters.vendorId}
+              className="w-56"
+            >
               <option value="">All vendors</option>
               {vendors.map((vendor) => (
                 <option key={vendor.id} value={vendor.id}>

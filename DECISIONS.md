@@ -4684,3 +4684,19 @@ spreads them: oldest keeps what it has, and only a book wearing a colour an
 older one in the same organization already wears is moved. A colour somebody
 chose on purpose survives unless it is a duplicate, and running it twice
 changes nothing the second time.
+
+## A customer filter on the sales receipts list
+
+The dates were already there; the name is the other half of how the question
+gets asked — a studio takes a dozen receipts a day, and "what did this member
+pay" is not a scrolling problem. Same shape as the expenses list: every
+customer in the book in the dropdown rather than only the ones on the page,
+Clear beside Apply, and an empty state that says it is the filter that is
+empty rather than the book.
+
+Keying the filter fields is not decoration. They are uncontrolled inputs, and
+the client router keeps a component mounted across a navigation it considers
+the same screen, so Clear emptied the filter and left the old customer's name
+sitting in the box — a list that disagrees with the control above it. A `key`
+that follows what the field is showing remounts it when the answer changes.
+The same fix went on the expenses list, which had the bug too.

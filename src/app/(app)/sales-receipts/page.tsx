@@ -13,8 +13,10 @@ import {
   Card,
   DataTable,
   EmptyState,
+  Field,
   PageHeader,
   Pagination,
+  Select,
 } from "@/components/ui";
 import { pageHref, pageSummary, readPage } from "@/lib/pagination";
 
@@ -39,6 +41,7 @@ export default async function SalesReceiptsPage({
     period?: string;
     from?: string;
     to?: string;
+    customerId?: string;
     page?: string;
     size?: string;
   }>;
@@ -52,10 +55,12 @@ export default async function SalesReceiptsPage({
     select: { baseCurrency: true, fiscalYearStartMonth: true },
   });
   const period = resolvePeriod(params, today(), company.fiscalYearStartMonth);
+  const customerId = String(params.customerId || "");
 
   const where = {
     ...scope.where,
     isSalesReceipt: true,
+    ...(customerId ? { customerId } : {}),
     ...(period.from || period.to
       ? {
           issueDate: {
@@ -66,7 +71,14 @@ export default async function SalesReceiptsPage({
       : {}),
   };
 
-  const [receipts, total] = await Promise.all([
+  const [customers, receipts, total] = await Promise.all([
+    // Every customer in the book, not only the ones on this page: the point of
+    // a filter is to find what is not already in front of you.
+    prisma.customer.findMany({
+      where: scope.where,
+      select: { id: true, name: true, isActive: true },
+      orderBy: { name: "asc" },
+    }),
     prisma.invoice.findMany({
       where,
       include: {
@@ -84,6 +96,8 @@ export default async function SalesReceiptsPage({
   ]);
 
   const summary = pageSummary(page, total, "receipt");
+  const filtered = period.active || Boolean(customerId);
+  const customerName = customers.find((c) => c.id === customerId)?.name ?? null;
   // The page's own total, not the period's: saying otherwise over a paged
   // list is the quiet kind of wrong.
   const shown = sum(
@@ -113,26 +127,60 @@ export default async function SalesReceiptsPage({
         {/* A GET form, so the period is in the address and a filtered list is
             a link somebody can send. */}
         <form className="flex flex-wrap items-end gap-3">
+          {/* Keyed on what it is showing. These fields are uncontrolled, and
+              the client router keeps a component mounted across a navigation
+              it thinks is the same screen — so without this, Clear would empty
+              the list and leave the old name sitting in the box. */}
           <PeriodFields
+            key={`${period.key}-${period.from?.getTime() ?? ""}-${period.to?.getTime() ?? ""}`}
             value={period.key}
             from={period.from ? isoDate(period.from) : ""}
             to={period.to ? isoDate(period.to) : ""}
           />
+          <Field label="Customer">
+            <Select
+              key={customerId || "all"}
+              name="customerId"
+              defaultValue={customerId}
+              className="w-56"
+            >
+              <option value="">All customers</option>
+              {customers.map((customer) => (
+                <option key={customer.id} value={customer.id}>
+                  {customer.name}
+                  {customer.isActive ? "" : " (inactive)"}
+                </option>
+              ))}
+            </Select>
+          </Field>
           <Button type="submit">Apply</Button>
+          {filtered ? (
+            <Link
+              href="/sales-receipts"
+              className="inline-flex h-9 items-center rounded-md px-3 text-sm font-medium text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+            >
+              Clear
+            </Link>
+          ) : null}
         </form>
       </Card>
 
       {receipts.length === 0 ? (
+        filtered ? (
+          <EmptyState title="Nothing matches those filters">
+            {period.label} · {customerName ?? "All customers"}. Widen the dates
+            or choose another customer — Clear puts the whole list back.
+          </EmptyState>
+        ) : (
         <EmptyState
-          title={
-            period.from || period.to ? "No receipts in that period" : "No sales receipts yet"
-          }
+          title="No sales receipts yet"
           action={{ href: "/sales-receipts/new", label: "New sales receipt" }}
         >
           A sales receipt is for a sale that was paid as it happened — cash over
           the counter, a card tapped, a transfer that arrived the same day. A
           sale to be paid later is an invoice instead.
         </EmptyState>
+        )
       ) : (
         <Card>
           <DataTable>

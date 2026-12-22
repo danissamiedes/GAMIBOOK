@@ -2,7 +2,10 @@ import { pageTitle } from "@/lib/brand";
 import Link from "next/link";
 import { prisma } from "@/lib/db";
 import { sectionScope } from "@/lib/session-scope";
-import { formatAccountingDate, today } from "@/lib/dates";
+import { formatAccountingDate, isoDate, today } from "@/lib/dates";
+import { PeriodFields } from "@/components/period-select";
+import { resolvePeriod } from "@/lib/reports/date-filter";
+import { accountingDate } from "@/lib/ledger/post";
 import { formatMoney } from "@/lib/currency";
 import { money } from "@/lib/money";
 import {
@@ -11,8 +14,10 @@ import {
   Card,
   DataTable,
   EmptyState,
+  Field,
   PageHeader,
   Pagination,
+  Select,
 } from "@/components/ui";
 import { pageHref, pageSummary, readPage } from "@/lib/pagination";
 
@@ -30,12 +35,30 @@ const STATUS_STYLES: Record<string, string> = {
 export default async function InvoicesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string; page?: string; deleted?: string }>;
+  searchParams: Promise<{
+    status?: string;
+    period?: string;
+    from?: string;
+    to?: string;
+    customerId?: string;
+    page?: string;
+    size?: string;
+    deleted?: string;
+  }>;
 }) {
   const scope = await sectionScope("SALES");
   const params = await searchParams;
   const { status } = params;
   const page = readPage(params);
+
+  const company = await prisma.company.findFirstOrThrow({
+    where: { id: scope.companyId },
+    select: { fiscalYearStartMonth: true },
+  });
+  // The same period resolver the reports use, so "Last month" is the same
+  // month here as on the sales report somebody is checking this against.
+  const period = resolvePeriod(params, today(), company.fiscalYearStartMonth);
+  const customerId = String(params.customerId || "");
 
   const invoiceWhere = {
     ...scope.where,
@@ -49,23 +72,42 @@ export default async function InvoicesPage({
             | "VOID",
         }
       : {}),
+    ...(customerId ? { customerId } : {}),
+    ...(period.from || period.to
+      ? {
+          issueDate: {
+            ...(period.from ? { gte: accountingDate(period.from) } : {}),
+            ...(period.to ? { lte: accountingDate(period.to) } : {}),
+          },
+        }
+      : {}),
   };
 
-  const invoices = await prisma.invoice.findMany({
-    where: invoiceWhere,
-    include: { customer: { select: { name: true } } },
-    orderBy: [{ issueDate: "desc" }, { createdAt: "desc" }],
-    skip: page.skip,
-    take: page.take,
-  });
+  const [customers, invoices, total] = await Promise.all([
+    // Every customer in the book, not only the ones on this page.
+    prisma.customer.findMany({
+      where: scope.where,
+      select: { id: true, name: true, isActive: true },
+      orderBy: { name: "asc" },
+    }),
+    prisma.invoice.findMany({
+      where: invoiceWhere,
+      include: { customer: { select: { name: true } } },
+      orderBy: [{ issueDate: "desc" }, { createdAt: "desc" }],
+      skip: page.skip,
+      take: page.take,
+    }),
+    prisma.invoice.count({ where: invoiceWhere }),
+  ]);
 
-  const total = await prisma.invoice.count({ where: invoiceWhere });
   const summary = pageSummary(page, total, "invoice");
+  const customerName = customers.find((c) => c.id === customerId)?.name ?? null;
 
   // Whether the screen is empty because there is nothing, or because the
   // filter excluded everything. Telling someone with 400 invoices that they
   // have none is worse than saying nothing.
-  const filtering = Boolean(status && status !== "ALL");
+  const filtering =
+    Boolean(status && status !== "ALL") || period.active || Boolean(customerId);
   // Only asked when it can change the answer: the screen is empty and a filter
   // is on.
   const hiddenByFilter =
@@ -74,6 +116,16 @@ export default async function InvoicesPage({
     (await prisma.invoice.count({ where: scope.where })) > 0;
 
   const now = today();
+
+  /** A status button's link, keeping whatever else is being filtered on. */
+  const tabQuery = (value: string) => {
+    const query = new URLSearchParams();
+    query.set("status", value);
+    for (const key of ["period", "from", "to", "customerId"] as const) {
+      if (params[key]) query.set(key, String(params[key]));
+    }
+    return query.toString();
+  };
 
   return (
     <>
@@ -101,7 +153,7 @@ export default async function InvoicesPage({
       <div className="mb-4 flex flex-wrap gap-2">
         {["ALL", "DRAFT", "ISSUED", "PARTIALLY_PAID", "PAID", "VOID"].map(
           (value) => (
-            <Link key={value} href={`/invoices?status=${value}`}>
+            <Link key={value} href={`/invoices?${tabQuery(value)}`}>
               <Button
                 variant={(status ?? "ALL") === value ? "primary" : "secondary"}
               >
@@ -112,13 +164,62 @@ export default async function InvoicesPage({
         )}
       </div>
 
+      <Card className="mb-4">
+        {/* A GET form, so the filters are in the address and a narrowed list
+            is a link somebody can send. The status lives in the buttons above
+            and rides along hidden, so applying dates does not drop it. */}
+        <form className="flex flex-wrap items-end gap-3">
+          {status ? <input type="hidden" name="status" value={status} /> : null}
+          {/* Keyed on what it is showing: these fields are uncontrolled, and
+              the client router keeps a component mounted across a navigation
+              it thinks is the same screen. */}
+          <PeriodFields
+            key={`${period.key}-${period.from?.getTime() ?? ""}-${period.to?.getTime() ?? ""}`}
+            value={period.key}
+            from={period.from ? isoDate(period.from) : ""}
+            to={period.to ? isoDate(period.to) : ""}
+          />
+          <Field label="Customer">
+            <Select
+              key={customerId || "all"}
+              name="customerId"
+              defaultValue={customerId}
+              className="w-56"
+            >
+              <option value="">All customers</option>
+              {customers.map((customer) => (
+                <option key={customer.id} value={customer.id}>
+                  {customer.name}
+                  {customer.isActive ? "" : " (inactive)"}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Button type="submit">Apply</Button>
+          {period.active || customerId ? (
+            <Link
+              href={`/invoices?status=${status ?? "ALL"}`}
+              className="inline-flex h-9 items-center rounded-md px-3 text-sm font-medium text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+            >
+              Clear
+            </Link>
+          ) : null}
+        </form>
+      </Card>
+
       {invoices.length === 0 ? (
         hiddenByFilter ? (
           <EmptyState
-            title={`No ${(status ?? "").replace("_", " ").toLowerCase()} invoices`}
+            title="Nothing matches those filters"
             action={{ href: "/invoices", label: "Show all invoices" }}
           >
-            Other invoices exist — this filter just excludes them.
+            {[
+              status && status !== "ALL"
+                ? status.replace("_", " ").toLowerCase()
+                : "any status",
+              period.label,
+              customerName ?? "all customers",
+            ].join(" · ")}. Other invoices exist — this just excludes them.
           </EmptyState>
         ) : (
           <EmptyState

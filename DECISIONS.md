@@ -4700,3 +4700,19 @@ the same screen, so Clear emptied the filter and left the old customer's name
 sitting in the box — a list that disagrees with the control above it. A `key`
 that follows what the field is showing remounts it when the answer changes.
 The same fix went on the expenses list, which had the bug too.
+
+## The invoices list joins the others
+
+It had status buttons and nothing else, which answers "what is unpaid" and no
+other question. The period dropdown and the customer picker join them rather
+than replacing them, and the three have to survive each other: a status button
+carries the dates and the name in its link, and the form posts the status back
+hidden, so applying dates does not quietly drop the status somebody chose.
+
+Clear drops the dates and the customer but keeps the status, because the
+status is a tab in the way the others are not — it is where you were, not what
+you asked for.
+
+All three sales and purchase lists now read the same way: whole-book dropdown,
+Apply, Clear, and an empty state that names what was asked for rather than
+claiming the book is empty.

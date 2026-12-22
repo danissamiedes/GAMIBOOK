@@ -82,7 +82,7 @@ export default async function NewExpensePage({
         editing={null}
         parties={vendors}
         partyLabel="Vendor"
-        partyRequired={bill}
+        partyRequired
         accounts={accounts}
         classes={classes}
         paymentAccounts={paymentAccounts}

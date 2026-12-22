@@ -9,6 +9,8 @@ import { isoDate, parseAccountingDate, today } from "@/lib/dates";
 import { PostingError } from "@/lib/errors";
 import { DocumentLineEditor } from "@/components/document-line-editor";
 import { Alert, Button, Card, EmptyState, Field, Input, PageHeader, Select } from "@/components/ui";
+import { PartyQuickAdd } from "@/components/party-quick-add";
+import { SUPPORTED_CURRENCIES } from "@/lib/currency";
 import { codingAccounts, firstCodingAccount } from "@/lib/ledger/coding-accounts";
 import { activeClasses, classIdsFromForm } from "@/lib/classes/classes";
 
@@ -122,13 +124,17 @@ export default async function NewSalesOrderPage({
         <form action={create} className="space-y-5">
           <div className="grid gap-4 sm:grid-cols-4">
             <Field label="Customer">
-              <Select name="customerId" defaultValue={customers[0].id}>
-                {customers.map((customer) => (
-                  <option key={customer.id} value={customer.id}>
-                    {customer.name} ({customer.defaultCurrency})
-                  </option>
-                ))}
-              </Select>
+              <PartyQuickAdd
+                name="customerId"
+                kind="CUSTOMER"
+                options={customers}
+                defaultValue={customers[0].id}
+                noneLabel={null}
+                withCurrency
+                defaultCurrency={company.baseCurrency}
+                currencies={SUPPORTED_CURRENCIES}
+                newHref="/customers/new"
+              />
             </Field>
             <Field label="Order date">
               <Input type="date" name="orderDate" defaultValue={isoDate(today())} />

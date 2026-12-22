@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { signIn } from "./helpers";
+import { signIn, pickParty } from "./helpers";
 
 /**
  * An expense coded to the wrong account, found and moved (SPEC §18).
@@ -36,6 +36,7 @@ test("a miscoded expense is found, moved, and can be moved back", async ({ page 
         .first()
         .textContent()
     )?.trim() ?? "";
+  await pickParty(page);
   await form.getByRole("button", { name: "Record it" }).click();
   await expect(page.getByText(DESCRIPTION).first()).toBeVisible();
 

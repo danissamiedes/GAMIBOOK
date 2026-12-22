@@ -4611,3 +4611,32 @@ follows the kind being added rather than the caller's word for it.
 **`m-auto` on both dialogs.** Tailwind's preflight sets `dialog { margin: 0 }`,
 which overrides the centring a modal dialog does for itself and drops it in the
 top-left corner. "Add task" had been rendering that way too.
+
+## "+ New" lives in the picker, and a vendor is required
+
+The quick-add pop-out started life as a button beside the vendor dropdown.
+It is a row inside the dropdown now — the first one, above the names — because
+that is where somebody is already looking when they discover the name they
+want is not there. A button beside the field is a second place to look, and it
+competes with the field for the same glance.
+
+The row is not a value. Choosing it opens the pop-out and puts the selection
+straight back where it was, so `vendorId` only ever carries a real id or
+nothing, and cancelling leaves the field on what it held before.
+
+That left "None" and "+ New vendor…" sitting next to each other as the two
+rows nobody wants, so the vendor is required now — on direct expenses as well
+as bills, and on the receipt review screen. An expense with no vendor cannot
+be looked up by vendor afterwards, and "who was that?" is the question a
+year-old receipt gets asked. Enforced in the form actions rather than in
+`recordExpense`, so the spreadsheet importer and anything else that posts
+without a form keeps working: existing expenses with no vendor stay as they
+are, but editing one now asks for a vendor before it saves.
+
+Customers get the same picker on invoices, sales receipts, sales orders and
+recurring templates. `quickAddParty` grew a third kind rather than a second
+action: the section it checks follows the kind, so a customer is added under
+SALES and a vendor under VENDORS, and a Server Action that is a public
+endpoint cannot be talked into the wrong one by its caller. The sales screens
+show the currency beside the name, so a quick-added customer reads the same
+way as the rest of the list.

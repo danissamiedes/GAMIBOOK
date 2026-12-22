@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { signIn } from "./helpers";
+import { signIn, pickParty } from "./helpers";
 
 /**
  * Recording, reading and correcting an expense are three screens (SPEC §8.2).
@@ -27,6 +27,7 @@ test("an expense is recorded, read and corrected on screens of its own", async (
   await page.getByLabel("Description").fill(`Screens ${stamp}`);
   await page.locator("input[name='line-0-amount']").fill("250.00");
   await page.getByLabel("Reference").fill(`SCR-${stamp}`);
+  await pickParty(page);
 
   // The coding is the whole chart, grouped — not only the expense accounts.
   // Half of what a business pays for belongs on the balance sheet.
@@ -109,8 +110,7 @@ test("a bill is split across accounts, and the split is what posts", async ({ pa
   // The invoice from the hardware store: materials and a delivery charge on
   // one document, which is two lines rather than two bills.
   await page.goto("/expenses/new?tab=bill");
-  const vendor = page.locator("select[name='vendorId']");
-  await vendor.selectOption((await vendor.locator("option").nth(1).getAttribute("value"))!);
+  await pickParty(page);
   await page.getByLabel("Reference").fill(`SPLIT-${stamp}`);
   await page.getByLabel("Description").fill(`Split ${stamp}`);
 

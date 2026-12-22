@@ -458,7 +458,7 @@ export default async function ReceiptsPage({
           hiddenFields={{ receiptId: open.id }}
           parties={vendors}
           partyLabel="Vendor"
-          partyRequired={false}
+          partyRequired
           accounts={accounts}
           classes={classes}
           paymentAccounts={paymentAccounts}

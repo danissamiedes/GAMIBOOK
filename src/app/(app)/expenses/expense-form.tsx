@@ -217,7 +217,13 @@ export function ExpenseForm({
 
           <Field
             label={partyLabel}
-            hint={partyRequired ? "Required — this is who you owe." : undefined}
+            hint={
+              partyRequired
+                ? kind === "BILL"
+                  ? "Required — this is who you owe."
+                  : "Required — this is who you paid."
+                : undefined
+            }
           >
             {/* The picker, with "+ New" beside it: a receipt in hand from
                 somebody not on the list yet is the commonest reason an

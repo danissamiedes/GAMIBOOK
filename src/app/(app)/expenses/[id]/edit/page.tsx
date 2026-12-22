@@ -136,7 +136,7 @@ export default async function EditExpensePage({
         parties={parties}
         partyLabel={consultant ? "Consultant" : "Vendor"}
         partyKind={consultant ? "CONSULTANT" : "REGULAR"}
-        partyRequired={bill}
+        partyRequired
         accounts={accounts}
         classes={classes}
         paymentAccounts={paymentAccounts}

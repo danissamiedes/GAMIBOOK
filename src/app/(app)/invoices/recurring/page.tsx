@@ -29,6 +29,8 @@ import {
   PageHeader,
   Select,
 } from "@/components/ui";
+import { PartyQuickAdd } from "@/components/party-quick-add";
+import { SUPPORTED_CURRENCIES } from "@/lib/currency";
 
 export const metadata = { title: pageTitle("Recurring invoices") };
 
@@ -482,13 +484,17 @@ export default async function RecurringInvoicesPage({
                 label="Customer"
                 hint="Their currency and payment terms are used."
               >
-                <Select name="customerId" required>
-                  {customers.map((customer) => (
-                    <option key={customer.id} value={customer.id}>
-                      {customer.name} ({customer.defaultCurrency})
-                    </option>
-                  ))}
-                </Select>
+                <PartyQuickAdd
+                  name="customerId"
+                  kind="CUSTOMER"
+                  options={customers}
+                  required
+                  noneLabel={null}
+                  withCurrency
+                  defaultCurrency={company.baseCurrency}
+                  currencies={SUPPORTED_CURRENCIES}
+                  newHref="/customers/new"
+                />
               </Field>
               <Field label="Every">
                 <Select name="frequency" defaultValue="MONTHLY">

@@ -60,6 +60,13 @@ async function create(section: Section, kind: "DIRECT" | "BILL", formData: FormD
       : `/expenses/new?tab=${kind === "BILL" ? "bill" : "direct"}`;
   if (form.lines.length === 0) failTo(back, "Enter at least one line");
 
+  // Who it was paid to, or is owed to, is not optional on either form: an
+  // expense with no vendor cannot be looked up by vendor afterwards, and
+  // "who was that?" is the question a year-old receipt is asked.
+  if (!form.vendorId) {
+    failTo(back, section === "CONSULTANTS" ? "Pick a consultant" : "Pick a vendor");
+  }
+
   if (section === "CONSULTANTS") {
     // A consultant's bill is owed to a consultant, and this screen cannot be
     // used to post against a regular vendor by editing the form.
@@ -133,6 +140,9 @@ async function save(section: Section, formData: FormData) {
   const back = `/expenses/${expenseId}/edit`;
   const form = readForm(formData);
   if (form.lines.length === 0) failTo(back, "Enter at least one line");
+  if (!form.vendorId) {
+    failTo(back, section === "CONSULTANTS" ? "Pick a consultant" : "Pick a vendor");
+  }
 
   // The expense must be one this section may touch, whatever the form says.
   const existing = await prisma.expense.findFirst({

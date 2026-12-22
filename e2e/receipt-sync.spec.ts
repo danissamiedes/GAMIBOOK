@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { signIn } from "./helpers";
+import { signIn, pickParty } from "./helpers";
 
 /**
  * The synced-files queue end to end (SPEC §8.2 extension).
@@ -67,6 +67,9 @@ test("a receipt is uploaded, reviewed, recorded, and found again under Accepted"
   await page.locator("input[name='reference']").fill(`SYNC-${STAMP}`);
   // The same multi-line coding editor every other expense screen uses.
   await page.locator("input[name='line-0-amount']").fill(amount);
+  // A vendor is required on this form as on every other expense screen; the
+  // sweep suggests one when it recognises the file, and this one it does not.
+  await pickParty(page);
 
   // A direct expense says what it was paid from; a bill says when it is due,
   // and the Paid from field is gone rather than disabled.

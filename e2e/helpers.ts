@@ -69,3 +69,26 @@ export async function activeDay(page: Page): Promise<string> {
   if (!active) throw new Error("No day is marked active on the strip");
   return active;
 }
+
+/**
+ * Choose a real party in a vendor/customer picker.
+ *
+ * The picker's first rows are not parties: an empty one while nothing is
+ * chosen, and "+ New …", which opens the pop-out rather than selecting
+ * anything. Picking by position would hit one of those, so this takes the
+ * first option that carries an id.
+ */
+export async function pickParty(page: Page, field = "vendorId"): Promise<string> {
+  const select = page.locator(`select[name='${field}']`);
+  const value = await select
+    .locator("option")
+    .evaluateAll(
+      (options) =>
+        options
+          .map((option) => (option as HTMLOptionElement).value)
+          .find((candidate) => candidate && candidate !== "__new__") ?? "",
+    );
+  if (!value) throw new Error(`No party to choose in ${field}`);
+  await select.selectOption(value);
+  return value;
+}

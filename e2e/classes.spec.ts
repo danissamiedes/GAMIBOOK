@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { signIn } from "./helpers";
+import { signIn, pickParty } from "./helpers";
 
 /**
  * Classes end to end (SPEC §12.1 extension).
@@ -55,6 +55,7 @@ test("a class is opened, coded to, and read back off the report", async ({ page 
   await page.locator("input[name='line-0-description']").fill("The whole of it");
   await page.locator("input[name='line-0-amount']").fill("1234.00");
   await picker.selectOption({ label: LABEL });
+  await pickParty(page);
   await page.getByRole("button", { name: /^record/i }).click();
   await expect(page).toHaveURL(/\/expenses\/[a-z0-9]+\?saved=1/);
 
@@ -131,7 +132,7 @@ test("a recurring bill template keeps its class, and Edit opens on it", async ({
   await page.locator("input[name='amount']").fill("4321.00");
   await page.locator("input[name='description']").fill(`Rent ${STAMP}`);
   await page.locator("input[name='reference']").fill(`E2E-RENT-${STAMP}`);
-  await page.locator("select[name='vendorId']").selectOption({ index: 1 });
+  await pickParty(page);
   const account = page.locator("select[name='expenseAccountId']");
   // The second account in the chart, so it is not whatever the form opens on.
   await account.selectOption({ index: 1 });

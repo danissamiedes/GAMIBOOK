@@ -23,6 +23,8 @@ import {
   PageHeader,
   Select,
 } from "@/components/ui";
+import { PartyQuickAdd } from "@/components/party-quick-add";
+import { SUPPORTED_CURRENCIES } from "@/lib/currency";
 
 export const metadata = { title: pageTitle("Edit sales receipt") };
 
@@ -179,13 +181,16 @@ export default async function EditSalesReceiptPage({
 
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Customer">
-              <Select name="customerId" defaultValue={receipt.customerId}>
-                {customers.map((customer) => (
-                  <option key={customer.id} value={customer.id}>
-                    {customer.name}
-                  </option>
-                ))}
-              </Select>
+              <PartyQuickAdd
+                name="customerId"
+                kind="CUSTOMER"
+                options={customers}
+                defaultValue={receipt.customerId}
+                noneLabel={null}
+                defaultCurrency={company.baseCurrency}
+                currencies={SUPPORTED_CURRENCIES}
+                newHref="/customers/new"
+              />
             </Field>
             <Field label="Date">
               <Input type="date" name="date" defaultValue={isoDate(receipt.issueDate)} />

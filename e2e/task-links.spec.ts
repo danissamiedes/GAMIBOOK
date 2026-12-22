@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { signIn } from "./helpers";
+import { signIn, pickParty } from "./helpers";
 
 /**
  * The "About" column on the task board (SPEC §14).
@@ -17,10 +17,7 @@ test("the About link opens the bill, not the list of bills", async ({ page }) =>
 
   // ---- A bill, and a task hung on it -----------------------------------
   await page.goto("/expenses/new?tab=bill");
-  const vendorSelect = page.locator("select[name='vendorId']");
-  await vendorSelect.selectOption(
-    (await vendorSelect.locator("option").nth(1).getAttribute("value"))!,
-  );
+  await pickParty(page);
   await page.locator("input[name='reference']").fill(`TASKREF-${stamp}`);
   await page.locator("input[name='line-0-amount']").fill("1234");
   await page.locator("input[name='description']").fill(`Advance payment ${stamp}`);

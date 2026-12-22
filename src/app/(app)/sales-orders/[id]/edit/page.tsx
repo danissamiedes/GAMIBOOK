@@ -11,6 +11,8 @@ import { PostingError } from "@/lib/errors";
 import { failTo } from "@/lib/fail";
 import { DocumentLineEditor } from "@/components/document-line-editor";
 import { Alert, Button, Card, Field, Input, PageHeader, Select } from "@/components/ui";
+import { PartyQuickAdd } from "@/components/party-quick-add";
+import { SUPPORTED_CURRENCIES } from "@/lib/currency";
 import { codingAccounts, firstCodingAccount } from "@/lib/ledger/coding-accounts";
 import { classesForDocument, classIdsFromForm } from "@/lib/classes/classes";
 
@@ -132,13 +134,17 @@ export default async function EditSalesOrderPage({
         <form action={save} className="space-y-5">
           <div className="grid gap-4 sm:grid-cols-4">
             <Field label="Customer">
-              <Select name="customerId" defaultValue={order.customerId}>
-                {customers.map((customer) => (
-                  <option key={customer.id} value={customer.id}>
-                    {customer.name} ({customer.defaultCurrency})
-                  </option>
-                ))}
-              </Select>
+              <PartyQuickAdd
+                name="customerId"
+                kind="CUSTOMER"
+                options={customers}
+                defaultValue={order.customerId}
+                noneLabel={null}
+                withCurrency
+                defaultCurrency={company.baseCurrency}
+                currencies={SUPPORTED_CURRENCIES}
+                newHref="/customers/new"
+              />
             </Field>
             <Field label="Order date">
               <Input

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { signIn } from "./helpers";
+import { signIn, pickParty } from "./helpers";
 
 /**
  * No expense without a reference (SPEC §7.1).
@@ -22,6 +22,8 @@ test("an expense cannot be recorded without a reference", async ({ page }) => {
     .first();
   await form.getByLabel("Description").fill(`Unreferenced ${stamp}`);
   await form.locator("input[name='line-0-amount']").fill("100.00");
+  // A vendor is required too, and this test is about the reference.
+  await pickParty(page);
   await form.getByRole("button", { name: "Record it" }).click();
 
   // Nothing is submitted, and the cursor is put where the problem is.

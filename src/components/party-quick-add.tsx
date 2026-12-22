@@ -2,12 +2,25 @@
 
 import Link from "next/link";
 import { useRef, useState, useTransition } from "react";
-import { quickAddParty, type QuickAddResult } from "@/app/(app)/expenses/party-actions";
+import {
+  quickAddParty,
+  type PartyKind,
+  type QuickAddResult,
+} from "@/app/(app)/expenses/party-actions";
 
-export type PartyOption = { id: string; name: string; defaultCurrency: string };
+export type PartyOption = {
+  id: string;
+  name: string;
+  /** Absent where the screen does not show it — the sales receipt form. */
+  defaultCurrency?: string;
+};
 
 /**
- * The vendor picker on the expense form, with "+ New" beside it (SPEC §8.2).
+ * A party picker with "+ New" beside it (SPEC §8.2).
+ *
+ * The vendor on an expense, the consultant on their bill, the customer on an
+ * invoice or a sales receipt: one component, because the thing that makes it
+ * worth having is the same in all three.
  *
  * A native `<dialog>` rather than a hand-built overlay: the browser already
  * gives focus trapping, Escape to close, an inert background and the top
@@ -32,23 +45,34 @@ export function PartyQuickAdd({
   defaultCurrency,
   currencies,
   noneLabel,
+  withCurrency = false,
   newHref,
 }: {
   /** The form field this writes, e.g. "vendorId". */
   name: string;
-  kind: "REGULAR" | "CONSULTANT";
+  kind: PartyKind;
   options: PartyOption[];
   defaultValue?: string;
   required?: boolean;
   /** The company's own currency, which is what most vendors bill in. */
   defaultCurrency: string;
   currencies: readonly { code: string; label: string }[];
-  /** What the empty option says: "Select…" when one must be chosen. */
-  noneLabel: string;
+  /**
+   * What the empty row says while nothing is chosen. Null leaves it out, for
+   * the documents that always open with a party already selected.
+   */
+  noneLabel: string | null;
+  /** "Acme (USD)", which the sales screens show so the currency is not a surprise. */
+  withCurrency?: boolean;
   /** The full form, for the fields this pop-out leaves out. */
   newHref: string;
 }) {
-  const what = kind === "CONSULTANT" ? "consultant" : "vendor";
+  const what =
+    kind === "CONSULTANT" ? "consultant" : kind === "CUSTOMER" ? "customer" : "vendor";
+  const show = (party: PartyOption) =>
+    withCurrency && party.defaultCurrency
+      ? `${party.name} (${party.defaultCurrency})`
+      : party.name;
   const dialog = useRef<HTMLDialogElement>(null);
   const nameField = useRef<HTMLInputElement>(null);
   const currencyField = useRef<HTMLSelectElement>(null);
@@ -57,6 +81,18 @@ export function PartyQuickAdd({
   const [note, setNote] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+
+  /**
+   * The value of the "+ New" row. It is never submitted: choosing it opens
+   * the pop-out and puts the selection straight back where it was, so the
+   * only values this field ever carries are a real id or nothing.
+   */
+  const NEW = "__new__";
+
+  const openDialog = () => {
+    setError(null);
+    dialog.current?.showModal();
+  };
 
   const close = () => {
     setError(null);
@@ -106,40 +142,37 @@ export function PartyQuickAdd({
 
   return (
     <>
-      <div className="flex gap-2">
-        <select
-          name={name}
-          value={selected}
-          required={required}
-          onChange={(event) => {
-            setSelected(event.target.value);
-            setNote(null);
-          }}
-          className="h-9 w-full rounded-md border border-slate-300 bg-white px-3 text-sm dark:border-slate-600 dark:bg-slate-950"
-        >
-          <option value="">{noneLabel}</option>
-          {list.map((party) => (
-            <option key={party.id} value={party.id}>
-              {party.name}
-            </option>
-          ))}
-        </select>
-        <button
-          type="button"
-          onClick={() => {
-            setError(null);
-            dialog.current?.showModal();
-          }}
-          className="inline-flex h-9 shrink-0 items-center rounded-md border border-brand-600 px-3 text-sm font-medium text-brand-700 hover:bg-brand-50 dark:border-brand-400 dark:text-brand-300 dark:hover:bg-slate-800"
-        >
-          + New
-        </button>
-        <noscript>
-          <Link className="self-center text-sm underline" href={newHref}>
-            Add
-          </Link>
-        </noscript>
-      </div>
+      <select
+        name={name}
+        value={selected}
+        required={required}
+        onChange={(event) => {
+          const picked = event.target.value;
+          setNote(null);
+          if (picked === NEW) {
+            // Not a value, an action. Leave the field on whatever it held.
+            openDialog();
+            return;
+          }
+          setSelected(picked);
+        }}
+        className="h-9 w-full rounded-md border border-slate-300 bg-white px-3 text-sm dark:border-slate-600 dark:bg-slate-950"
+      >
+        {noneLabel === null ? null : <option value="">{noneLabel}</option>}
+        {/* First, where it is seen without hunting for it, and above the
+            names so it does not move as the list grows. */}
+        <option value={NEW}>+ New {what}…</option>
+        {list.map((party) => (
+          <option key={party.id} value={party.id}>
+            {show(party)}
+          </option>
+        ))}
+      </select>
+      <noscript>
+        <Link className="text-xs underline" href={newHref}>
+          Add a {what}
+        </Link>
+      </noscript>
 
       {note ? <p className="mt-1 text-xs text-emerald-700 dark:text-emerald-400">{note}</p> : null}
 

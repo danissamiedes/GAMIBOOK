@@ -6,11 +6,13 @@ import {
   discardRemaining,
   processBatch,
   retryFailed,
+  sendingPlan,
 } from "@/lib/email/bulk-send";
 import { dryRun } from "@/lib/email/gmail";
 import { PostingError } from "@/lib/errors";
 import { formatMoney } from "@/lib/currency";
 import { Alert, Button, Card, DataTable, PageHeader } from "@/components/ui";
+import { KeepSending } from "@/components/keep-sending";
 
 /**
  * The result of a bulk send of purchase orders (SPEC §10.1, §8.1a): every
@@ -25,17 +27,18 @@ export default async function PurchaseOrderBulkSendResultPage({
   searchParams,
 }: {
   params: Promise<{ batchId: string }>;
-  searchParams: Promise<{ error?: string }>;
+  searchParams: Promise<{ error?: string; paused?: string; was?: string }>;
 }) {
   const scope = await sectionScope("VENDORS");
   const { batchId } = await params;
-  const { error } = await searchParams;
+  const { error, paused, was } = await searchParams;
 
   const detail = await batchWithItems(scope.companyId, batchId);
   if (!detail) notFound();
 
   const { batch, items } = detail;
   const remaining = items.filter((item) => item.status === "QUEUED").length;
+  const { stalled, autoSend } = sendingPlan({ remaining, paused, was });
 
   async function retry() {
     "use server";
@@ -54,8 +57,11 @@ export default async function PurchaseOrderBulkSendResultPage({
   async function resume() {
     "use server";
     const inner = await sectionScope("VENDORS");
+    const before = remaining;
     await processBatch(inner.companyId, batchId);
-    redirect(`/purchase-orders/send/${batchId}`);
+    // What the queue looked like going in, so the page that comes back can
+    // tell a pass that did nothing from one that is simply not finished.
+    redirect(`/purchase-orders/send/${batchId}?was=${before}`);
   }
 
   async function discard() {
@@ -97,8 +103,9 @@ export default async function PurchaseOrderBulkSendResultPage({
         ) : remaining > 0 ? (
           <>
             {batch.sentCount} of {batch.totalCount} sent, <strong>{remaining} still to go</strong>.
-            A send stops itself before the server would cut it off, so the rest are still queued —
-            press Continue sending. Nothing already sent goes out twice.
+            A send stops itself before the server would cut it off, so the rest are queued and
+            carry on by themselves while this page is open — stop them below if you need to.
+            Nothing already sent goes out twice.
           </>
         ) : (
           <>This batch is still working through its queue.</>
@@ -114,12 +121,17 @@ export default async function PurchaseOrderBulkSendResultPage({
             <Button type="submit">Retry failed only</Button>
           </form>
         ) : null}
+        {/* Asks for the next pass as soon as the last one lands, so eighteen
+            documents are not eighteen presses. */}
         {remaining > 0 ? (
-          <form action={resume}>
-            {/* Primary when it is the thing left to do: a batch that stopped
-                early is unfinished work, not a footnote. */}
-            <Button type="submit">Continue sending — {remaining} left</Button>
-          </form>
+          <KeepSending
+            auto={autoSend}
+            remaining={remaining}
+            resume={resume}
+            stopHref={`/purchase-orders/send/${batch.id}?paused=1`}
+            stalled={stalled}
+            noun="purchase order"
+          />
         ) : null}
         {remaining > 0 ? (
           <form action={discard}>

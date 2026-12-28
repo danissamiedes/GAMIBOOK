@@ -45,6 +45,33 @@ const THROTTLE_MS = 400;
  * which is the state this design was already built for.
  */
 const PASS_BUDGET_MS = 45_000;
+/**
+ * What the batch screen should do next, given the queue and the address bar.
+ *
+ * A pass ends by coming back to the page with `was`, the queue length it
+ * started from. A queue no shorter than that means the pass sent none of
+ * them, and asking again would be the same pass again — so it stops and shows
+ * the results.
+ * `paused` is the person saying stop, which outranks everything.
+ *
+ * It lives here rather than in the two screens because they must agree: work
+ * orders and purchase orders are the same batch machinery.
+ */
+export function sendingPlan(input: {
+  remaining: number;
+  paused?: string;
+  was?: string;
+}): { stalled: boolean; autoSend: boolean } {
+  const { remaining } = input;
+  if (remaining <= 0) return { stalled: false, autoSend: false };
+  // Digits or nothing. An empty string is zero to Number(), and zero would
+  // read as "the queue did not shrink" and wedge every send behind it.
+  const raw = input.was?.trim() ?? "";
+  const before = /^\d+$/.test(raw) ? Number(raw) : null;
+  const stalled = before !== null && remaining >= before;
+  return { stalled, autoSend: !input.paused && !stalled };
+}
+
 /** Gmail rejects messages over 25 MB; leave room for encoding overhead. */
 const MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024;
 

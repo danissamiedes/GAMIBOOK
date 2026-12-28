@@ -4762,3 +4762,33 @@ page now also matches the `<option>` in the new vendor filter, so the
 assertion was scoped to the table. The dev seed also handed its second
 company the same accent as its first, which the per-book header colour made
 visible; it has its own now.
+
+## A bulk send that finishes itself
+
+A send runs in 45-second passes so the server cannot cut it off with a message
+half-uploaded. That was right and stays. What was wrong is what happened
+between passes: the queue sat behind a Continue sending button, so eighteen
+work orders meant standing over the screen pressing it. The page now asks for
+the next pass as soon as the last one lands.
+
+It runs while the page is open and nowhere else. Closing the tab leaves the
+batch exactly where it stopped, resumable as it always was — emails do not go
+out with nobody watching, which was the explicit instruction about sends.
+
+Two flags steer it and both live in the address rather than in the browser,
+because the page navigates to itself after every pass and anything held in the
+component would have to survive that: `paused=1` is the person pressing Stop,
+and `was=<queue length>` is what the pass that just finished started from. A
+queue no shorter than `was` means that pass sent none of them, so it stops and
+shows the results instead of asking for the same pass forever. `was` is read
+as digits or not at all — an empty string is zero to `Number()`, and zero
+would read as "no progress" and wedge every send behind it.
+
+The client component holds one piece of state: the count it has already asked
+a pass for. Not whether it has mounted — a navigation to the same page can
+leave it mounted — because two passes against one queue race for the same
+items, and the loser's work is somebody's second copy.
+
+Verified by forcing the pass budget to 1 ms, which sends one message per pass:
+a three-message batch went from selection to "All 3 emails went out" through
+three chained passes with nothing clicked after Send selected.

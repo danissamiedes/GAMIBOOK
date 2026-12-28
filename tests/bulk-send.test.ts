@@ -10,6 +10,7 @@ import {
   queueBulkSend,
   retryFailed,
   unfinishedBatches,
+  sendingPlan,
 } from "@/lib/email/bulk-send";
 import { resetStorage } from "@/lib/storage";
 import { makeCompanyWithChart, makeVendor, prisma, resetDatabase, approveAsLegacyWorkOrder } from "./helpers";
@@ -17,6 +18,50 @@ import { makeCompanyWithChart, makeVendor, prisma, resetDatabase, approveAsLegac
 type Fixture = Awaited<ReturnType<typeof makeCompanyWithChart>>;
 
 /** SPEC §10.1: select many work orders, each going to its own consultant. */
+/**
+ * Whether the screen carries on by itself. A batch sends in 45-second passes;
+ * what decides the next one is the queue plus two flags in the address, and
+ * that decision is the difference between a send that finishes and one that
+ * waits for somebody to notice it stopped.
+ */
+describe("carrying on after a pass", () => {
+  it("asks for the next pass while there is a queue", () => {
+    expect(sendingPlan({ remaining: 11 })).toEqual({ stalled: false, autoSend: true });
+  });
+
+  it("stops when the queue is empty", () => {
+    expect(sendingPlan({ remaining: 0, was: "4" })).toEqual({ stalled: false, autoSend: false });
+  });
+
+  it("keeps going while the passes are getting through them", () => {
+    expect(sendingPlan({ remaining: 7, was: "11" })).toEqual({ stalled: false, autoSend: true });
+  });
+
+  // The loop this prevents: a pass that cannot send anything, asked for again
+  // the moment it returns, for as long as the page is open.
+  it("stops when a pass sent none of them", () => {
+    expect(sendingPlan({ remaining: 11, was: "11" })).toEqual({ stalled: true, autoSend: false });
+  });
+
+  it("does the same if the queue somehow grew", () => {
+    expect(sendingPlan({ remaining: 12, was: "11" }).autoSend).toBe(false);
+  });
+
+  it("stops because the person said so, whatever the passes are doing", () => {
+    expect(sendingPlan({ remaining: 11, paused: "1", was: "18" })).toEqual({
+      stalled: false,
+      autoSend: false,
+    });
+  });
+
+  // The address bar is public and anybody can type in it: nonsense there must
+  // not read as "this pass achieved nothing" and wedge the send.
+  it("ignores a `was` that is not a number", () => {
+    expect(sendingPlan({ remaining: 11, was: "soon" })).toEqual({ stalled: false, autoSend: true });
+    expect(sendingPlan({ remaining: 11, was: "" })).toEqual({ stalled: false, autoSend: true });
+  });
+});
+
 describe("bulk work order send", () => {
   let fixture: Fixture;
   let root: string;

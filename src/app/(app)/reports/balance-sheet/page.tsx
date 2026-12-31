@@ -212,7 +212,7 @@ export default async function BalanceSheetPage({
         from=""
         to={isoDate(asOf)}
         mode="asOf"
-        csvHref={`/reports/balance-sheet/csv?asOf=${isoDate(asOf)}`}
+        excelHref={`/reports/balance-sheet/xlsx?asOf=${isoDate(asOf)}`}
         pdfHref={`/reports/balance-sheet/pdf?asOf=${isoDate(asOf)}`}
       />
 

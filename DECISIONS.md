@@ -4924,3 +4924,32 @@ A/P aging counts them, since a credit lowers what that payee is owed whether or
 not it has been set against a particular bill. There is no PDF of either report
 yet: the PDF renderer is wired to the scheduled-report kinds, so adding one
 means adding a kind to that enum, and the file export covers the need for now.
+
+## Reports export as Excel, not CSV
+
+Every report's export button is now **Export to Excel** and produces a real
+`.xlsx`. A CSV threw away the thing that made the report readable — the
+heading block, the indentation that shows which account sits under which, the
+rule above a total — and people were rebuilding the report by hand in Excel
+after opening it. The workbook keeps the shape that was on the screen:
+
+- The company, the report's name, the date or period and the currency sit
+  above the table, as on the page.
+- Figures go in as numbers with an accounting format, so a column can be
+  summed and a negative reads as `(1,234.00)`. A CSV of `"1,234.00"` arrives
+  as text that looks right and totals to zero.
+- Sub-accounts are indented under their parent, group headings are bold, and
+  a total is ruled above (a grand total is double-ruled below).
+- The column headings are frozen, and wide reports print landscape, scaled to
+  one page across.
+
+One sheet per file, no formulas and no colour beyond a grey header row: the
+file is something to read, print and paste from, not an application. The
+library is `src/lib/reports/xlsx.ts`; each report describes its sheet and the
+builder does the rest, so the eleven exports cannot drift apart.
+
+The CSV routes are gone rather than kept alongside. Two exports of one report
+means two things to keep in step with the screen, and the second one is always
+the one that is wrong. The company data export (Settings) is still CSV, which
+is right: that one is a data dump for another system to read, not a report for
+a person.

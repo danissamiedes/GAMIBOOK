@@ -94,9 +94,9 @@ export default async function ApAgingPage({
             <input type="hidden" name="kind" value={kind ?? ""} />
           ) : null}
           <Button type="submit">Update</Button>
-          <a href={`/reports/ap-aging/csv?asOf=${isoDate(asOf)}${kindQuery}`}>
+          <a href={`/reports/ap-aging/xlsx?asOf=${isoDate(asOf)}${kindQuery}`}>
             <Button variant="secondary" type="button">
-              Export CSV
+              Export to Excel
             </Button>
           </a>
           <a

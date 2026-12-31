@@ -62,18 +62,20 @@ test("a report schedule names its recipients in full and can be paused", async (
 });
 
 /** The aging reports now export, which they could not before. */
-test("both aging reports export as CSV and PDF", async ({ page }) => {
+test("both aging reports export as Excel and PDF", async ({ page }) => {
   test.setTimeout(120_000);
   await signIn(page, "owner@example.com");
 
   for (const report of ["ar-aging", "ap-aging"]) {
     await page.goto(`/reports/${report}`);
-    await expect(page.getByRole("button", { name: "Export CSV" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Export to Excel" })).toBeVisible();
     await expect(page.getByRole("button", { name: "PDF", exact: true })).toBeVisible();
 
-    const csv = await page.request.get(`/reports/${report}/csv`);
-    expect(csv.status()).toBe(200);
-    expect(csv.headers()["content-type"]).toContain("text/csv");
+    const workbook = await page.request.get(`/reports/${report}/xlsx`);
+    expect(workbook.status()).toBe(200);
+    expect(workbook.headers()["content-type"]).toContain("spreadsheetml.sheet");
+    // A real .xlsx is a zip, so it starts "PK".
+    expect((await workbook.body()).subarray(0, 2).toString()).toBe("PK");
 
     const pdf = await page.request.get(`/reports/${report}/pdf`);
     expect(pdf.status()).toBe(200);

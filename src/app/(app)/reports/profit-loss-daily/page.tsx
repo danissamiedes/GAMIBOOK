@@ -100,7 +100,7 @@ export default async function ProfitLossDailyPage({
         periodKey={period.key}
         from={isoDate(from)}
         to={isoDate(to)}
-        csvHref={`/reports/profit-loss-daily/csv?${query}`}
+        excelHref={`/reports/profit-loss-daily/xlsx?${query}`}
         pdfHref={`/reports/profit-loss-daily/pdf?${query}`}
       />
 

@@ -69,9 +69,9 @@ export default async function ArAgingPage({
             />
           </Field>
           <Button type="submit">Update</Button>
-          <a href={`/reports/ar-aging/csv?asOf=${isoDate(asOf)}`}>
+          <a href={`/reports/ar-aging/xlsx?asOf=${isoDate(asOf)}`}>
             <Button variant="secondary" type="button">
-              Export CSV
+              Export to Excel
             </Button>
           </a>
           <a href={`/reports/ar-aging/pdf?asOf=${isoDate(asOf)}`} target="_blank">

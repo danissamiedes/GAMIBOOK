@@ -57,7 +57,7 @@ export default async function TrialBalancePage({
     "Trial balance",
   );
 
-  const csvHref = `/reports/trial-balance/csv?asOf=${isoDate(asOf)}${
+  const excelHref = `/reports/trial-balance/xlsx?asOf=${isoDate(asOf)}${
     from ? `&from=${isoDate(from)}` : ""
   }${includeZeroRows ? "&zero=1" : ""}`;
 
@@ -83,12 +83,12 @@ export default async function TrialBalancePage({
             Show zero-balance accounts
           </label>
           <Button type="submit">Update</Button>
-          <a href={csvHref}>
+          <a href={excelHref}>
             <Button variant="secondary" type="button">
-              Export CSV
+              Export to Excel
             </Button>
           </a>
-          <a href={csvHref.replace("/csv?", "/pdf?")} target="_blank" rel="noreferrer">
+          <a href={excelHref.replace("/xlsx?", "/pdf?")} target="_blank" rel="noreferrer">
             <Button variant="secondary" type="button">
               Export PDF
             </Button>

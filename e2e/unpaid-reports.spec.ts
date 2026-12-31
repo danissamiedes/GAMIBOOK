@@ -46,7 +46,7 @@ test("open invoices lists what customers owe, and exports it", async ({ page }) 
 
   const download = await Promise.all([
     page.waitForEvent("download"),
-    page.getByRole("button", { name: "Export CSV" }).click(),
+    page.getByRole("button", { name: "Export to Excel" }).click(),
   ]);
-  expect(download[0].suggestedFilename()).toMatch(/^Open-Invoices-\d{4}-\d{2}-\d{2}\.csv$/);
+  expect(download[0].suggestedFilename()).toMatch(/^Open-Invoices-\d{4}-\d{2}-\d{2}\.xlsx$/);
 });

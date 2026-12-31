@@ -44,7 +44,7 @@ export default async function SalesByCustomerPage({
         periodKey={period.key}
         from={isoDate(from)}
         to={isoDate(to)}
-        csvHref={`/reports/sales-by-customer/csv?from=${isoDate(
+        excelHref={`/reports/sales-by-customer/xlsx?from=${isoDate(
           from,
         )}&to=${isoDate(to)}`}
       >

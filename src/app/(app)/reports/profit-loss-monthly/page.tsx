@@ -51,7 +51,7 @@ export default async function ProfitLossMonthlyPage({
         periodKey={period.key}
         from={isoDate(from)}
         to={isoDate(to)}
-        csvHref={`/reports/profit-loss-monthly/csv?${query}`}
+        excelHref={`/reports/profit-loss-monthly/xlsx?${query}`}
         pdfHref={`/reports/profit-loss-monthly/pdf?${query}`}
       />
 

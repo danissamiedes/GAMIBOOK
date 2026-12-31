@@ -255,7 +255,7 @@ export default async function ProfitLossPage({
         periodKey={period.key}
         from={isoDate(from)}
         to={isoDate(to)}
-        csvHref={`/reports/profit-loss/csv?${query}`}
+        excelHref={`/reports/profit-loss/xlsx?${query}`}
         pdfHref={`/reports/profit-loss/pdf?${query}`}
       >
         <label className="flex h-9 items-center gap-2 text-sm">

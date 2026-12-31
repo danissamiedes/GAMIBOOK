@@ -35,22 +35,30 @@ test("current assets lead with cash, counted on their own", async ({ page }) => 
   await expect(page.getByText(/Assets equal liabilities and equity to the cent/)).toBeVisible();
 });
 
-test("the CSV export carries the same subtotal", async ({ page }) => {
+test("the Excel export carries the same subtotal", async ({ page }) => {
   test.setTimeout(120_000);
   await signIn(page, "owner@example.com");
   await page.goto("/reports/balance-sheet");
 
   const download = page.waitForEvent("download");
-  await page.getByRole("link", { name: "Export CSV" }).click();
+  await page.getByRole("link", { name: "Export to Excel" }).click();
   const file = await download;
-  const stream = await file.createReadStream();
-  const text = await new Promise<string>((resolve, reject) => {
-    let out = "";
-    stream.on("data", (chunk) => (out += chunk));
-    stream.on("end", () => resolve(out));
-    stream.on("error", reject);
+  const path = await file.path();
+  const { default: ExcelJS } = await import("exceljs");
+  const workbook = new ExcelJS.Workbook();
+  await workbook.xlsx.readFile(path);
+
+  // Read the sheet back the way Excel would: the labels in their column, the
+  // figures as numbers rather than as text that merely looks like numbers.
+  const labels: string[] = [];
+  let cashTotal: number | null = null;
+  workbook.worksheets[0].eachRow((row) => {
+    const label = String(row.getCell(2).value ?? "");
+    labels.push(label);
+    if (label === "Total cash") cashTotal = Number(row.getCell(3).value);
   });
 
-  expect(text).toMatch(/Total cash/);
-  expect(text).toMatch(/Total current assets/);
+  expect(labels).toContain("Total cash");
+  expect(labels).toContain("Total current assets");
+  expect(typeof cashTotal).toBe("number");
 });

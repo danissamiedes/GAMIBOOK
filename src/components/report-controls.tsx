@@ -20,7 +20,6 @@ export function ReportControls({
   mode = "range",
   dateLabel,
   children,
-  csvHref,
   pdfHref,
   excelHref,
 }: {
@@ -32,7 +31,6 @@ export function ReportControls({
   mode?: "range" | "asOf";
   dateLabel?: string;
   children?: ReactNode;
-  csvHref?: string;
   pdfHref?: string;
   excelHref?: string;
 }) {
@@ -48,13 +46,6 @@ export function ReportControls({
         />
         {children}
         <Button type="submit">Update</Button>
-        {csvHref ? (
-          <a href={csvHref}>
-            <Button variant="secondary" type="button">
-              Export CSV
-            </Button>
-          </a>
-        ) : null}
         {excelHref ? (
           <a href={excelHref}>
             <Button variant="secondary" type="button">

@@ -55,9 +55,9 @@ export default async function TimeReportPage({
             <Input type="date" name="to" defaultValue={toDayKey} />
           </Field>
           <Button type="submit">Update</Button>
-          <a href={`/reports/time/csv?from=${fromDayKey}&to=${toDayKey}`}>
+          <a href={`/reports/time/xlsx?from=${fromDayKey}&to=${toDayKey}`}>
             <Button variant="secondary" type="button">
-              Export CSV
+              Export to Excel
             </Button>
           </a>
         </form>

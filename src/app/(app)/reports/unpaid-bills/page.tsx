@@ -67,9 +67,9 @@ export default async function UnpaidBillsPage({
             />
           </Field>
           <Button type="submit">Update</Button>
-          <a href={`/reports/unpaid-bills/csv?asOf=${isoDate(asOf)}&vendorId=${vendorId}`}>
+          <a href={`/reports/unpaid-bills/xlsx?asOf=${isoDate(asOf)}&vendorId=${vendorId}`}>
             <Button variant="secondary" type="button">
-              Export CSV
+              Export to Excel
             </Button>
           </a>
           {vendorId ? (

@@ -67,9 +67,9 @@ export default async function OpenInvoicesPage({
             />
           </Field>
           <Button type="submit">Update</Button>
-          <a href={`/reports/open-invoices/csv?asOf=${isoDate(asOf)}&customerId=${customerId}`}>
+          <a href={`/reports/open-invoices/xlsx?asOf=${isoDate(asOf)}&customerId=${customerId}`}>
             <Button variant="secondary" type="button">
-              Export CSV
+              Export to Excel
             </Button>
           </a>
           {customerId ? (

@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/db";
 import { sectionScope } from "@/lib/session-scope";
-import { csvResponse } from "@/lib/reports/csv";
+import { cellNumber, xlsxResponse, type SheetRow } from "@/lib/reports/xlsx";
 import { columnsTree, totalLabel } from "@/lib/reports/tree";
 import { brandingFor } from "@/lib/pdf/render";
 import { renderReportPdf } from "@/lib/pdf/report";
@@ -19,13 +19,13 @@ import {
 } from "@/lib/dates";
 
 /**
- * The columnar P&L as a spreadsheet or a PDF (SPEC §12.1).
+ * The columnar P&L as a workbook or a PDF (SPEC §12.1).
  *
  * Shared by the monthly and the daily report, which differ in nothing but how
  * wide a column is and what the file is called. Kept together with the screen's
  * statement order so an export cannot quietly disagree with the page it was
- * taken from — a CSV whose subtotals sit in a different place is worse than no
- * CSV, because it is the copy that gets sent on.
+ * taken from — an export whose subtotals sit in a different place is worse
+ * than no export, because it is the copy that gets sent on.
  */
 
 const DAY_MS = 86_400_000;
@@ -88,40 +88,66 @@ function statement(
   section("OTHER_EXPENSE");
 }
 
-export async function profitLossColumnsCsv(request: Request, grain: Grain): Promise<Response> {
+export async function profitLossColumnsXlsx(request: Request, grain: Grain): Promise<Response> {
   const { company, from, to, report } = await rangeFor(request, grain);
   const names = NAMES[grain];
 
-  const rows: unknown[][] = [
-    [company.name],
-    [`${names.title} (accrual basis)`],
-    [`${formatAccountingDate(from)} to ${formatAccountingDate(to)}`],
-    [`Amounts in ${company.baseCurrency}`],
-    [],
-    ["Section", "Code", "Account", ...report.columns.map((column) => column.label), "Total"],
-  ];
-
-  const line = (section: string, code: string, name: string, series: Series) => [
-    section,
-    code,
-    name,
-    ...series.columns.map((amount) => amount.toFixed(2)),
-    series.total.toFixed(2),
-  ];
+  const rows: SheetRow[] = [];
+  const line = (code: string, name: string, series: Series, indent: number, style?: SheetRow["style"]) =>
+    rows.push({
+      cells: [
+        code,
+        name,
+        ...series.columns.map(cellNumber),
+        cellNumber(series.total),
+      ],
+      indent,
+      style,
+    });
 
   statement(report, {
     section: (label, lines, total) => {
+      rows.push({ cells: [null, label], style: "group" });
       for (const item of lines) {
-        rows.push(line(label, item.code, item.indented ? `  ${item.label}` : item.label, item.series));
+        line(item.code, item.label, item.series, item.indented ? 2 : 1);
       }
-      rows.push(line(`Total ${label}`, "", "", total));
+      line("", `Total ${label}`, total, 1, "subtotal");
     },
-    summary: (label, series) => rows.push(line(label, "", "", series)),
+    summary: (label, series) => line("", label, series, 0, "total"),
   });
+  line("", "Net income", report.netIncome, 0, "total");
 
-  rows.push(line("Net income", "", "", report.netIncome));
+  if (report.columns.some((column) => !column.whole)) {
+    rows.push({
+      cells: [
+        null,
+        "A column covering part of a month says so in its heading; the columns still sum to the total.",
+      ],
+      style: "note",
+    });
+  }
 
-  return csvResponse(rows, `${names.file}-${isoDate(from)}-to-${isoDate(to)}.csv`);
+  return xlsxResponse(
+    {
+      name: names.title,
+      title: company.name,
+      subtitles: [
+        `${names.title} (accrual basis)`,
+        `${formatAccountingDate(from)} to ${formatAccountingDate(to)}`,
+        `Amounts in ${company.baseCurrency}`,
+      ],
+      columns: [
+        { label: "Code", kind: "text", width: 10 },
+        { label: "Account", kind: "text", width: 40 },
+        ...report.columns.map((column) => ({ label: column.label, kind: "money" as const, width: 14 })),
+        { label: "Total", kind: "money" as const },
+      ],
+      indentColumn: 2,
+      landscape: true,
+      rows,
+    },
+    `${names.file}-${isoDate(from)}-to-${isoDate(to)}.xlsx`,
+  );
 }
 
 /**

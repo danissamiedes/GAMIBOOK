@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { SearchableSelect } from "@/components/search-select";
 import { failTo } from "@/lib/fail";
 import { notFound, redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
@@ -645,13 +646,13 @@ export default async function WorkOrderPage({
                   <input type="hidden" name="fxRate" value="1" />
                 )}
                 <Field label="Paid from">
-                  <Select name="paymentAccountId" defaultValue={paymentAccounts[0]?.id}>
+                  <SearchableSelect name="paymentAccountId" defaultValue={paymentAccounts[0]?.id}>
                     {paymentAccounts.map((account) => (
                       <option key={account.id} value={account.id}>
                         {account.code} — {account.name}
                       </option>
                     ))}
-                  </Select>
+                  </SearchableSelect>
                 </Field>
                 <Field label="Method">
                   <Select name="method" defaultValue="BANK_TRANSFER">

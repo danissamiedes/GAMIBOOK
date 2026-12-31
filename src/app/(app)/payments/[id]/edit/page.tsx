@@ -1,4 +1,5 @@
 import { pageTitle } from "@/lib/brand";
+import { SearchableSelect } from "@/components/search-select";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
@@ -11,7 +12,7 @@ import { PostingError } from "@/lib/errors";
 import { failTo } from "@/lib/fail";
 import { withParentNames } from "@/lib/ledger/account-tree";
 import { PaymentLines } from "@/components/payment-lines";
-import { Alert, Button, Card, Field, Input, PageHeader, Select } from "@/components/ui";
+import { Alert, Button, Card, Field, Input, PageHeader } from "@/components/ui";
 
 export const metadata = { title: pageTitle("Edit payment") };
 
@@ -183,13 +184,13 @@ export default async function EditPaymentPage({
               <Input name="amount" inputMode="decimal" defaultValue={payment.amount.toFixed(2)} />
             </Field>
             <Field label="Deposited to">
-              <Select name="depositAccountId" defaultValue={payment.depositAccountId}>
+              <SearchableSelect name="depositAccountId" defaultValue={payment.depositAccountId}>
                 {depositAccounts.map((account) => (
                   <option key={account.id} value={account.id}>
                     {account.code} — {account.name}
                   </option>
                 ))}
-              </Select>
+              </SearchableSelect>
             </Field>
             <Field label="Reference">
               <Input name="reference" defaultValue={payment.reference ?? ""} />

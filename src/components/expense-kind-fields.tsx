@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { SearchableSelect } from "@/components/search-select";
 import { Field, Input, Select } from "@/components/ui";
 
 type Option = { id: string; code: string; name: string };
@@ -52,7 +53,7 @@ export function ExpenseKindFields({
         </Field>
       ) : (
         <Field label="Paid from" hint="The account the money actually left.">
-          <Select
+          <SearchableSelect
             name="paymentAccountId"
             defaultValue={defaultPaymentAccountId ?? paymentAccounts[0]?.id}
             required
@@ -62,7 +63,7 @@ export function ExpenseKindFields({
                 {account.code} — {account.name}
               </option>
             ))}
-          </Select>
+          </SearchableSelect>
         </Field>
       )}
     </>

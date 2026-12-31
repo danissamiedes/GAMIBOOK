@@ -1,4 +1,5 @@
 import { pageTitle } from "@/lib/brand";
+import { SearchableSelect } from "@/components/search-select";
 import Link from "next/link";
 import { prisma } from "@/lib/db";
 import { sectionScope } from "@/lib/session-scope";
@@ -521,13 +522,13 @@ export default async function PaymentsPage({
                 />
               </Field>
               <Field label="Deposited to">
-                <Select name="depositAccountId" defaultValue={depositAccounts[0]?.id}>
+                <SearchableSelect name="depositAccountId" defaultValue={depositAccounts[0]?.id}>
                   {depositAccounts.map((account) => (
                     <option key={account.id} value={account.id}>
                       {account.code} &mdash; {account.name}
                     </option>
                   ))}
-                </Select>
+                </SearchableSelect>
               </Field>
               <Field label="Method">
                 <Select name="method" defaultValue="BANK_TRANSFER">

@@ -1,4 +1,5 @@
 import { pageTitle } from "@/lib/brand";
+import { SearchableSelect } from "@/components/search-select";
 import { redirect } from "next/navigation";
 import { failTo } from "@/lib/fail";
 import { prisma } from "@/lib/db";
@@ -26,7 +27,7 @@ import {
   Field,
   PageHeader,
   Pagination,
-  Select,
+  
 } from "@/components/ui";
 import { ListTaskDialog, TaskCell, openTaskCounts } from "@/components/list-tasks";
 
@@ -332,7 +333,7 @@ export default async function ExpensesPage({
             to={filters.period.to ? isoDate(filters.period.to) : ""}
           />
           <Field label="Vendor">
-            <Select
+            <SearchableSelect
               key={filters.vendorId || "all"}
               name="vendorId"
               defaultValue={filters.vendorId}
@@ -345,7 +346,7 @@ export default async function ExpensesPage({
                   {vendor.isActive ? "" : " (inactive)"}
                 </option>
               ))}
-            </Select>
+            </SearchableSelect>
           </Field>
           <Button type="submit">Apply</Button>
           {filtered ? (
@@ -465,13 +466,13 @@ export default async function ExpensesPage({
                         {money(expense.balanceDue).greaterThan(0) && expense.status !== "VOID" ? (
                           <form action={payBill} className="flex items-center justify-end gap-2">
                             <input type="hidden" name="expenseId" value={expense.id} />
-                            <Select name="paymentAccountId" className="w-40" defaultValue={paymentAccounts[0]?.id}>
+                            <SearchableSelect name="paymentAccountId" className="w-40" defaultValue={paymentAccounts[0]?.id}>
                               {paymentAccounts.map((account) => (
                                 <option key={account.id} value={account.id}>
                                   {account.code} — {account.name}
                                 </option>
                               ))}
-                            </Select>
+                            </SearchableSelect>
                             <Button variant="secondary" type="submit">
                               Mark paid
                             </Button>

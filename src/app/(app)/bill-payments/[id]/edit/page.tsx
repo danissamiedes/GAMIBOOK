@@ -1,4 +1,5 @@
 import { pageTitle } from "@/lib/brand";
+import { SearchableSelect } from "@/components/search-select";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
@@ -12,7 +13,7 @@ import { PostingError } from "@/lib/errors";
 import { failTo } from "@/lib/fail";
 import { withParentNames } from "@/lib/ledger/account-tree";
 import { PaymentLines } from "@/components/payment-lines";
-import { Alert, Button, Card, Field, Input, PageHeader, Select } from "@/components/ui";
+import { Alert, Button, Card, Field, Input, PageHeader } from "@/components/ui";
 
 export const metadata = { title: pageTitle("Edit bill payment") };
 
@@ -228,13 +229,13 @@ export default async function EditBillPaymentPage({
               <Input type="date" name="date" defaultValue={isoDate(payment.date)} />
             </Field>
             <Field label="Paid from">
-              <Select name="paymentAccountId" defaultValue={payment.paymentAccountId}>
+              <SearchableSelect name="paymentAccountId" defaultValue={payment.paymentAccountId}>
                 {paymentAccounts.map((account) => (
                   <option key={account.id} value={account.id}>
                     {account.code} — {account.name}
                   </option>
                 ))}
-              </Select>
+              </SearchableSelect>
             </Field>
             <Field label="Reference">
               <Input name="reference" defaultValue={payment.reference ?? ""} />

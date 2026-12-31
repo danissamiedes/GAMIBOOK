@@ -2,7 +2,8 @@ import Link from "next/link";
 import type { Prisma } from "@prisma/client";
 import { SUPPORTED_CURRENCIES } from "@/lib/currency";
 import { Alert, Button, Card, Field, Input, Select } from "@/components/ui";
-import { AccountOptions } from "@/components/account-options";
+import { SearchSelect } from "@/components/search-select";
+import { accountGroups } from "@/components/picker-options";
 import type { AccountGroup } from "@/lib/ledger/coding-accounts";
 import { create, save } from "./actions";
 
@@ -90,10 +91,14 @@ export function ConsultantForm({
           label="Default account"
           hint="Where their bills land unless the bill says otherwise. Not every payee is an expense — equipment is an asset, a lender is a liability."
         >
-          <Select name="defaultAccountId" defaultValue={editing?.defaultAccountId ?? ""}>
-            <option value="">None</option>
-            <AccountOptions groups={accounts} />
-          </Select>
+          <SearchSelect
+            name="defaultAccountId"
+            ariaLabel="Default account"
+            groups={accountGroups(accounts)}
+            defaultValue={editing?.defaultAccountId ?? ""}
+            emptyLabel="None"
+            placeholder="Type to find an account"
+          />
         </Field>
         <Field label="Payment terms (days)">
           <Input

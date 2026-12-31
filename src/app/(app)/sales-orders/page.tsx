@@ -1,4 +1,5 @@
 import { pageTitle } from "@/lib/brand";
+import { SearchableSelect } from "@/components/search-select";
 import Link from "next/link";
 import { prisma } from "@/lib/db";
 import { sectionScope } from "@/lib/session-scope";
@@ -16,7 +17,7 @@ import {
   Field,
   PageHeader,
   Pagination,
-  Select,
+  
 } from "@/components/ui";
 import { pageHref, pageSummary, readPage } from "@/lib/pagination";
 
@@ -129,7 +130,7 @@ export default async function SalesOrdersPage({
             to={period.to ? isoDate(period.to) : ""}
           />
           <Field label="Customer">
-            <Select
+            <SearchableSelect
               key={customerId || "all"}
               name="customerId"
               defaultValue={customerId}
@@ -142,7 +143,7 @@ export default async function SalesOrdersPage({
                   {customer.isActive ? "" : " (inactive)"}
                 </option>
               ))}
-            </Select>
+            </SearchableSelect>
           </Field>
           <Button type="submit">Apply</Button>
           {filtered ? (

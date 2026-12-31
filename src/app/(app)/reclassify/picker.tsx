@@ -1,6 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { SearchSelect } from "@/components/search-select";
+import { oneGroup } from "@/components/picker-options";
 import { useFormStatus } from "react-dom";
 import { Alert, Button, Field, Input, Select } from "@/components/ui";
 
@@ -168,23 +170,25 @@ export function ReclassifyPicker({
 
       <div className="grid gap-4 border-t border-slate-200 pt-4 sm:grid-cols-3 dark:border-slate-800">
         <Field label="Move to account">
-          <Select
+          <SearchSelect
             name="toAccountId"
+            ariaLabel="Move to account"
+            groups={oneGroup(
+              accounts
+                .filter((account) => account.id !== fromAccount.id)
+                .map((account) => ({
+                  value: account.id,
+                  label: `${account.code} — ${account.name}`,
+                })),
+            )}
             value={toAccountId}
-            onChange={(event) => {
-              setToAccountId(event.target.value);
+            onChange={(accountId) => {
+              setToAccountId(accountId);
               setConfirming(false);
             }}
-          >
-            <option value="">Select an account…</option>
-            {accounts
-              .filter((account) => account.id !== fromAccount.id)
-              .map((account) => (
-                <option key={account.id} value={account.id}>
-                  {account.code} — {account.name}
-                </option>
-              ))}
-          </Select>
+            emptyLabel="Select an account…"
+            placeholder="Type to find an account"
+          />
         </Field>
 
         <Field

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { SearchableSelect } from "@/components/search-select";
 import { notFound, redirect } from "next/navigation";
 import { pageTitle } from "@/lib/brand";
 import { prisma } from "@/lib/db";
@@ -17,7 +18,7 @@ import { formatAccountingDate, isoDate, parseAccountingDate, today } from "@/lib
 import { formatMoney } from "@/lib/currency";
 import { ConfigurationError, PostingError } from "@/lib/errors";
 import { withParentNames } from "@/lib/ledger/account-tree";
-import { Alert, Button, Card, DataTable, Field, Input, PageHeader, Select } from "@/components/ui";
+import { Alert, Button, Card, DataTable, Field, Input, PageHeader } from "@/components/ui";
 
 export const metadata = { title: pageTitle("Purchase order") };
 
@@ -311,13 +312,13 @@ export default async function PurchaseOrderPage({
             </Field>
             {codedTo.length > 1 ? (
               <Field label="Code the bill to" hint="This order's lines use more than one account.">
-                <Select name="expenseAccountId" defaultValue={codedTo[0]} required>
+                <SearchableSelect name="expenseAccountId" defaultValue={codedTo[0]} required>
                   {accounts.map((account) => (
                     <option key={account.id} value={account.id}>
                       {account.code} — {account.name}
                     </option>
                   ))}
-                </Select>
+                </SearchableSelect>
               </Field>
             ) : (
               <Field label="Coded to">

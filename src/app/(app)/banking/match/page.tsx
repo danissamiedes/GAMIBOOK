@@ -1,4 +1,5 @@
 import { pageTitle } from "@/lib/brand";
+import { SearchableSelect } from "@/components/search-select";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import type { Prisma } from "@prisma/client";
@@ -660,14 +661,14 @@ export default async function BankMatchPage({
               </p>
               <form action={doCategorise} className="mt-3 space-y-2">
                 <input type="hidden" name="transactionId" value={selected.id} />
-                <Select name="accountId" required>
+                <SearchableSelect name="accountId" required>
                   <option value="">Pick an account…</option>
                   {postingAccounts.map((account) => (
                     <option key={account.id} value={account.id}>
                       {account.code} — {account.name}
                     </option>
                   ))}
-                </Select>
+                </SearchableSelect>
                 <Field
                   label="Memo"
                   hint="Defaults to the statement's own wording."

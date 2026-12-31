@@ -17,7 +17,8 @@ import { money, parseMoney } from "@/lib/money";
 import { formatAccountingDate, isoDate, parseAccountingDate, today } from "@/lib/dates";
 import { formatMoney } from "@/lib/currency";
 import { withParentNames } from "@/lib/ledger/account-tree";
-import { AccountOptions } from "@/components/account-options";
+import { SearchSelect, SearchableSelect } from "@/components/search-select";
+import { accountGroups } from "@/components/picker-options";
 import { codingAccounts } from "@/lib/ledger/coding-accounts";
 import { classesForDocument, classLabel, readClassId } from "@/lib/classes/classes";
 import {
@@ -623,14 +624,14 @@ export default async function RecurringBillsPage({
             {editing ? <input type="hidden" name="kind" value={editing.kind} /> : null}
 
             <Field label="Vendor" hint="Required for a bill — that is who you owe.">
-              <Select name="vendorId" defaultValue={editing?.vendorId ?? ""}>
+              <SearchableSelect name="vendorId" defaultValue={editing?.vendorId ?? ""}>
                 <option value="">None</option>
                 {vendors.map((vendor) => (
                   <option key={vendor.id} value={vendor.id}>
                     {vendor.name}
                   </option>
                 ))}
-              </Select>
+              </SearchableSelect>
             </Field>
 
             <Field label="Description">
@@ -651,9 +652,13 @@ export default async function RecurringBillsPage({
             </Field>
 
             <Field label="Account">
-              <Select name="expenseAccountId" defaultValue={editing?.expenseAccountId ?? ""}>
-                <AccountOptions groups={accounts} />
-              </Select>
+              <SearchSelect
+                name="expenseAccountId"
+                ariaLabel="Account"
+                groups={accountGroups(accounts)}
+                defaultValue={editing?.expenseAccountId ?? ""}
+                placeholder="Type to find an account"
+              />
             </Field>
 
             {/* One cost on one account, so one class for the lot — and only
@@ -673,13 +678,13 @@ export default async function RecurringBillsPage({
 
             {(editKind ?? "BILL") === "DIRECT" ? (
               <Field label="Paid from">
-                <Select name="paymentAccountId" defaultValue={editing?.paymentAccountId ?? ""}>
+                <SearchableSelect name="paymentAccountId" defaultValue={editing?.paymentAccountId ?? ""}>
                   {paymentAccounts.map((account) => (
                     <option key={account.id} value={account.id}>
                       {account.code} — {account.name}
                     </option>
                   ))}
-                </Select>
+                </SearchableSelect>
               </Field>
             ) : (
               // Rendered for a new template too, because the kind is chosen in
@@ -688,13 +693,13 @@ export default async function RecurringBillsPage({
                 label="Paid from"
                 hint="Only used by a direct expense. A bill is cleared through Bill payments."
               >
-                <Select name="paymentAccountId" defaultValue={paymentAccounts[0]?.id ?? ""}>
+                <SearchableSelect name="paymentAccountId" defaultValue={paymentAccounts[0]?.id ?? ""}>
                   {paymentAccounts.map((account) => (
                     <option key={account.id} value={account.id}>
                       {account.code} — {account.name}
                     </option>
                   ))}
-                </Select>
+                </SearchableSelect>
               </Field>
             )}
 

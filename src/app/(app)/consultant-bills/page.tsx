@@ -1,4 +1,5 @@
 import { pageTitle } from "@/lib/brand";
+import { SearchableSelect } from "@/components/search-select";
 import Link from "next/link";
 import { failTo } from "@/lib/fail";
 import { redirect } from "next/navigation";
@@ -22,7 +23,7 @@ import {
   EmptyState,
   Field,
   PageHeader,
-  Select,
+  
 } from "@/components/ui";
 
 export const metadata = { title: pageTitle("Consultant bills") };
@@ -192,7 +193,7 @@ export default async function ConsultantBillsPage({
             to={period.to ? isoDate(period.to) : ""}
           />
           <Field label="Consultant">
-            <Select
+            <SearchableSelect
               key={vendorId || "all"}
               name="vendorId"
               defaultValue={vendorId}
@@ -205,7 +206,7 @@ export default async function ConsultantBillsPage({
                   {one.isActive ? "" : " (inactive)"}
                 </option>
               ))}
-            </Select>
+            </SearchableSelect>
           </Field>
           <Button type="submit">Apply</Button>
           {filtered ? (
@@ -294,7 +295,7 @@ export default async function ConsultantBillsPage({
                       {money(bill.balanceDue).greaterThan(0) && bill.status !== "VOID" ? (
                         <form action={pay} className="flex items-center justify-end gap-2">
                           <input type="hidden" name="expenseId" value={bill.id} />
-                          <Select
+                          <SearchableSelect
                             name="paymentAccountId"
                             className="w-36"
                             defaultValue={paymentAccounts[0]?.id}
@@ -304,7 +305,7 @@ export default async function ConsultantBillsPage({
                                 {account.code} — {account.name}
                               </option>
                             ))}
-                          </Select>
+                          </SearchableSelect>
                           <Button variant="secondary" type="submit">
                             Mark paid
                           </Button>

@@ -1,6 +1,7 @@
 "use client";
 
-import { Select } from "@/components/ui";
+import { SearchSelect } from "@/components/search-select";
+import { oneGroup } from "@/components/picker-options";
 import { classLabel, type ClassOption } from "@/lib/classes/classes";
 
 /**
@@ -24,18 +25,14 @@ export function ClassSelect({
   ariaLabel?: string;
 }) {
   return (
-    <Select
+    <SearchSelect
       name={name}
+      ariaLabel={ariaLabel}
+      groups={oneGroup(classes.map((item) => ({ value: item.id, label: classLabel(item) })))}
       value={value}
-      aria-label={ariaLabel}
-      onChange={(event) => onChange(event.target.value)}
-    >
-      <option value="">None</option>
-      {classes.map((item) => (
-        <option key={item.id} value={item.id}>
-          {classLabel(item)}
-        </option>
-      ))}
-    </Select>
+      onChange={onChange}
+      emptyLabel="None"
+      placeholder="Type to find a class"
+    />
   );
 }

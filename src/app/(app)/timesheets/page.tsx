@@ -1,4 +1,5 @@
 import { pageTitle } from "@/lib/brand";
+import { SearchableSelect } from "@/components/search-select";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
@@ -24,7 +25,7 @@ import {
   Field,
   Input,
   PageHeader,
-  Select,
+  
 } from "@/components/ui";
 
 export const metadata = { title: pageTitle("Timesheets") };
@@ -287,13 +288,13 @@ export default async function TimesheetsPage({
               <Input name="entryId" placeholder="(new entry)" />
             </Field>
             <Field label="Consultant">
-              <Select name="consultantId" defaultValue={consultants[0]?.id}>
+              <SearchableSelect name="consultantId" defaultValue={consultants[0]?.id}>
                 {consultants.map((consultant) => (
                   <option key={consultant.id} value={consultant.id}>
                     {consultant.name}
                   </option>
                 ))}
-              </Select>
+              </SearchableSelect>
             </Field>
             <Field label={`Clock in (${label})`}>
               <Input

@@ -1,4 +1,5 @@
 import { pageTitle } from "@/lib/brand";
+import { SearchableSelect } from "@/components/search-select";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { sectionScope } from "@/lib/session-scope";
@@ -162,13 +163,13 @@ export default async function NewPurchaseOrderPage({
         <form action={create} className="space-y-5">
           <div className="grid gap-4 sm:grid-cols-4">
             <Field label="Vendor">
-              <Select name="vendorId" defaultValue={chosen.id}>
+              <SearchableSelect name="vendorId" defaultValue={chosen.id}>
                 {vendors.map((vendor) => (
                   <option key={vendor.id} value={vendor.id}>
                     {vendor.name} ({vendor.defaultCurrency})
                   </option>
                 ))}
-              </Select>
+              </SearchableSelect>
             </Field>
             <Field label="Order date">
               <Input type="date" name="orderDate" defaultValue={isoDate(today())} />

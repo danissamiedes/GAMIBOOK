@@ -1,4 +1,5 @@
 import { pageTitle } from "@/lib/brand";
+import { SearchableSelect } from "@/components/search-select";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
@@ -145,13 +146,13 @@ export default async function EditWorkOrderPage({
         <form action={save} className="space-y-5">
           <div className="grid gap-4 sm:grid-cols-4">
             <Field label="Consultant">
-              <Select name="vendorId" defaultValue={workOrder.vendorId}>
+              <SearchableSelect name="vendorId" defaultValue={workOrder.vendorId}>
                 {consultants.map((consultant) => (
                   <option key={consultant.id} value={consultant.id}>
                     {consultant.name} ({consultant.defaultCurrency})
                   </option>
                 ))}
-              </Select>
+              </SearchableSelect>
             </Field>
             <Field label="Work order date">
               <Input

@@ -1,4 +1,5 @@
 import { pageTitle } from "@/lib/brand";
+import { SearchableSelect } from "@/components/search-select";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
@@ -14,7 +15,7 @@ import { codingAccounts, firstCodingAccount } from "@/lib/ledger/coding-accounts
 import { CodingLineEditor } from "@/components/coding-line-editor";
 import { activeClasses } from "@/lib/classes/classes";
 import { withParentNames } from "@/lib/ledger/account-tree";
-import { Alert, Button, Card, Field, Input, PageHeader, Select } from "@/components/ui";
+import { Alert, Button, Card, Field, Input, PageHeader } from "@/components/ui";
 
 export const metadata = { title: pageTitle("Record a deposit") };
 
@@ -177,13 +178,13 @@ export default async function RecordDepositPage({
                 <Input type="date" name="date" defaultValue={isoDate(today())} />
               </Field>
               <Field label="Deposited into">
-                <Select name="bankAccountId" defaultValue={banks[0]?.id}>
+                <SearchableSelect name="bankAccountId" defaultValue={banks[0]?.id}>
                   {banks.map((account) => (
                     <option key={account.id} value={account.id}>
                       {account.code} — {account.name}
                     </option>
                   ))}
-                </Select>
+                </SearchableSelect>
               </Field>
               <Field label="Reference" hint="Optional — the deposit slip or transfer number.">
                 <Input name="reference" />

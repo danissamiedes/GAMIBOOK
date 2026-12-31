@@ -1,11 +1,12 @@
 import type { ReactNode } from "react";
+import { SearchableSelect } from "@/components/search-select";
 import Link from "next/link";
 import { isoDate, today } from "@/lib/dates";
 import { ExpenseKindFields } from "@/components/expense-kind-fields";
 import { firstCodingAccount, type AccountGroup } from "@/lib/ledger/coding-accounts";
 import { CodingLineEditor, type CodingLine } from "@/components/coding-line-editor";
 import type { ClassOption } from "@/lib/classes/classes";
-import { Button, Card, Field, Input, Select } from "@/components/ui";
+import { Button, Card, Field, Input } from "@/components/ui";
 import { PartyQuickAdd } from "@/components/party-quick-add";
 import { SUPPORTED_CURRENCIES } from "@/lib/currency";
 
@@ -257,7 +258,7 @@ export function ExpenseForm({
             </Field>
           ) : (
             <Field label="Paid from">
-              <Select
+              <SearchableSelect
                 name="paymentAccountId"
                 defaultValue={editing?.paymentAccountId ?? paymentAccounts[0]?.id}
                 required
@@ -267,7 +268,7 @@ export function ExpenseForm({
                     {account.code} — {account.name}
                   </option>
                 ))}
-              </Select>
+              </SearchableSelect>
             </Field>
           )}
 

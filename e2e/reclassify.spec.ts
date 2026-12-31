@@ -57,7 +57,10 @@ test("a miscoded expense is found, moved, and can be moved back", async ({ page 
   await row.getByRole("checkbox").check();
   await expect(page.getByText(/1 of \d+ selected/)).toBeVisible();
 
-  const target = page.locator("main").getByLabel("Move to account");
+  const target = page.locator("main").locator("select[name='toAccountId']");
+  // The picker is a box you type into with the chart behind it; a choice made
+  // before that box exists is undone as React takes the page over.
+  await page.locator("select[name='toAccountId'] + input").waitFor({ state: "attached" });
   const options = await target.locator("option").allTextContents();
   const destination = options.filter((option) => option && option !== wrong && !/Select/.test(option))[0];
   await target.selectOption({ label: destination });

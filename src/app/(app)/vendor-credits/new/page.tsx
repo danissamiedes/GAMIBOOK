@@ -9,7 +9,8 @@ import { PostingError } from "@/lib/errors";
 import { parseMoney } from "@/lib/money";
 import { isoDate, parseAccountingDate, today } from "@/lib/dates";
 import { recordVendorCredit } from "@/lib/payables/vendor-credits";
-import { AccountOptions } from "@/components/account-options";
+import { SearchSelect, SearchableSelect } from "@/components/search-select";
+import { accountGroups } from "@/components/picker-options";
 import { codingAccounts, firstCodingAccount } from "@/lib/ledger/coding-accounts";
 import { Alert, Button, Card, Field, Input, PageHeader, Select } from "@/components/ui";
 import { PARTIES, readParty } from "../party";
@@ -111,13 +112,13 @@ export default async function NewVendorCreditPage({
           <form action={create} className="space-y-4">
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label={config.noun}>
-                <Select name="vendorId" defaultValue={params.vendor ?? parties[0]?.id} required>
+                <SearchableSelect name="vendorId" defaultValue={params.vendor ?? parties[0]?.id} required>
                   {parties.map((row) => (
                     <option key={row.id} value={row.id}>
                       {row.name}
                     </option>
                   ))}
-                </Select>
+                </SearchableSelect>
               </Field>
               <Field label="Date">
                 <Input type="date" name="date" defaultValue={isoDate(today())} required />
@@ -148,13 +149,14 @@ export default async function NewVendorCreditPage({
                   label="Account the credit reverses"
                   hint="Normally the account the original bill was coded to."
                 >
-                  <Select
+                  <SearchSelect
                     name="expenseAccountId"
+                    ariaLabel="Account the credit reverses"
+                    groups={accountGroups(accounts)}
                     defaultValue={firstCodingAccount(accounts)}
+                    placeholder="Type to find an account"
                     required
-                  >
-                    <AccountOptions groups={accounts} />
-                  </Select>
+                  />
                 </Field>
               </div>
               <div className="sm:col-span-2">

@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+import { SearchSelect } from "@/components/search-select";
+import { oneGroup } from "@/components/picker-options";
 import { useRef, useState, useTransition } from "react";
 import {
   quickAddParty,
@@ -82,13 +84,6 @@ export function PartyQuickAdd({
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
-  /**
-   * The value of the "+ New" row. It is never submitted: choosing it opens
-   * the pop-out and puts the selection straight back where it was, so the
-   * only values this field ever carries are a real id or nothing.
-   */
-  const NEW = "__new__";
-
   const openDialog = () => {
     setError(null);
     dialog.current?.showModal();
@@ -142,32 +137,23 @@ export function PartyQuickAdd({
 
   return (
     <>
-      <select
+      {/* "+ New" rides at the top of the list rather than beside the field:
+          it is seen without hunting for it, and it does not move as the list
+          grows. Typing filters the names; the action row stays put. */}
+      <SearchSelect
         name={name}
+        ariaLabel={`${what[0].toUpperCase()}${what.slice(1)}`}
+        groups={oneGroup(list.map((party) => ({ value: party.id, label: show(party) })))}
         value={selected}
-        required={required}
-        onChange={(event) => {
-          const picked = event.target.value;
+        onChange={(picked) => {
           setNote(null);
-          if (picked === NEW) {
-            // Not a value, an action. Leave the field on whatever it held.
-            openDialog();
-            return;
-          }
           setSelected(picked);
         }}
-        className="h-9 w-full rounded-md border border-slate-300 bg-white px-3 text-sm dark:border-slate-600 dark:bg-slate-950"
-      >
-        {noneLabel === null ? null : <option value="">{noneLabel}</option>}
-        {/* First, where it is seen without hunting for it, and above the
-            names so it does not move as the list grows. */}
-        <option value={NEW}>+ New {what}…</option>
-        {list.map((party) => (
-          <option key={party.id} value={party.id}>
-            {show(party)}
-          </option>
-        ))}
-      </select>
+        required={required}
+        emptyLabel={noneLabel === null ? undefined : noneLabel}
+        placeholder={`Type to find a ${what}`}
+        action={{ label: `+ New ${what}…`, onSelect: openDialog }}
+      />
       <noscript>
         <Link className="text-xs underline" href={newHref}>
           Add a {what}

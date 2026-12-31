@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Alert, Button, Field, Select } from "@/components/ui";
-import { AccountOptions } from "@/components/account-options";
+import { SearchSelect } from "@/components/search-select";
+import { accountGroups } from "@/components/picker-options";
 import type { AccountGroup } from "@/lib/ledger/coding-accounts";
 
 type AccountOption = { id: string; code: string; name: string };
@@ -289,18 +290,19 @@ export function CommitPanel({
               label={entry.category || "(blank)"}
               hint={`${entry.rowCount} row${entry.rowCount === 1 ? "" : "s"}`}
             >
-              <Select
+              <SearchSelect
+                ariaLabel={`Account for ${entry.category || "(blank)"}`}
+                groups={accountGroups(accounts)}
                 value={map[entry.category] ?? ""}
-                onChange={(event) =>
+                onChange={(accountId) =>
                   setMap((current) => ({
                     ...current,
-                    [entry.category]: event.target.value,
+                    [entry.category]: accountId,
                   }))
                 }
-              >
-                <option value="">Select an account…</option>
-                <AccountOptions groups={accounts} />
-              </Select>
+                emptyLabel="Select an account…"
+                placeholder="Type to find an account"
+              />
             </Field>
           ))}
         </div>

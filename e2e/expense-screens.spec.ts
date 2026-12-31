@@ -92,7 +92,9 @@ test("a payee's default account is the whole chart too", async ({ page }) => {
   // be corrected on every bill — so this picker holds what the bill's does.
   for (const path of ["/vendors/new", "/consultants/new"]) {
     await page.goto(path);
-    const picker = page.getByLabel("Default account");
+    // By name, not by label: the picker's label belongs to the box you type
+    // into, and the chart it is reading from is in the select behind it.
+    const picker = page.locator("select[name='defaultAccountId']");
     await expect(
       picker
         .locator("optgroup")

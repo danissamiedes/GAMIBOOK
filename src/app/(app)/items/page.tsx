@@ -1,4 +1,5 @@
 import { pageTitle } from "@/lib/brand";
+import { SearchableSelect } from "@/components/search-select";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { sectionScope } from "@/lib/session-scope";
@@ -121,7 +122,7 @@ export default async function ItemsPage({
               </Select>
             </Field>
             <Field label="Expense account (work orders)">
-              <Select name="expenseAccountId" defaultValue="">
+              <SearchableSelect name="expenseAccountId" defaultValue="">
                 <option value="">None</option>
                 {accounts
                   .filter((account) => account.type === "EXPENSE")
@@ -130,7 +131,7 @@ export default async function ItemsPage({
                       {account.code} — {account.name}
                     </option>
                   ))}
-              </Select>
+              </SearchableSelect>
             </Field>
             <Button type="submit">Add item</Button>
           </form>

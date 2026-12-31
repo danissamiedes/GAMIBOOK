@@ -1,4 +1,5 @@
 import { pageTitle } from "@/lib/brand";
+import { SearchableSelect } from "@/components/search-select";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
@@ -18,7 +19,7 @@ import {
   Field,
   Input,
   PageHeader,
-  Select,
+  
 } from "@/components/ui";
 
 export const metadata = { title: pageTitle("Banking") };
@@ -295,13 +296,13 @@ export default async function BankingPage({
             ) : (
               <form action={upload} className="space-y-3">
                 <Field label="Into">
-                  <Select name="bankAccountId" required>
+                  <SearchableSelect name="bankAccountId" required>
                     {accounts.map((account) => (
                       <option key={account.id} value={account.id}>
                         {account.name}
                       </option>
                     ))}
-                  </Select>
+                  </SearchableSelect>
                 </Field>
                 <Field label="File" hint={`.csv or .xlsx, up to ${maxImportLabel()}.`}>
                   <Input type="file" name="file" accept=".csv,.xlsx" required />
@@ -328,13 +329,13 @@ export default async function BankingPage({
                 label="Posts to"
                 hint="The ledger account this money sits in. Its balance is what a statement reconciles against."
               >
-                <Select name="accountId" required>
+                <SearchableSelect name="accountId" required>
                   {cashAccounts.map((account) => (
                     <option key={account.id} value={account.id}>
                       {account.code} — {account.name}
                     </option>
                   ))}
-                </Select>
+                </SearchableSelect>
               </Field>
               <Field label="Currency">
                 <Input

@@ -1,4 +1,5 @@
 import { pageTitle } from "@/lib/brand";
+import { SearchableSelect } from "@/components/search-select";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
@@ -192,13 +193,13 @@ export default async function NewSalesReceiptPage({
 
           <div className="grid gap-4 sm:grid-cols-3">
             <Field label="Deposited to">
-              <Select name="depositAccountId" defaultValue={depositAccounts[0]?.id}>
+              <SearchableSelect name="depositAccountId" defaultValue={depositAccounts[0]?.id}>
                 {depositAccounts.map((account) => (
                   <option key={account.id} value={account.id}>
                     {account.code} — {account.name}
                   </option>
                 ))}
-              </Select>
+              </SearchableSelect>
             </Field>
             <Field label="Method">
               <Select name="method" defaultValue="CASH">

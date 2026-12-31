@@ -31,6 +31,9 @@ test("the list narrows by date and by vendor, and the two work together", async 
   await expect(page).toHaveURL(/\/expenses\/[a-z0-9]{20,}/);
 
   await page.goto("/expenses/new?tab=direct");
+  // Wait for the picker's search box: a vendor chosen before the field is
+  // live is undone when React takes the page over.
+  await page.locator("select[name='vendorId'] + input").waitFor({ state: "attached" });
   await page.locator("select[name='vendorId']").selectOption(vendorId);
   await page.locator("input[name='date']").fill("2019-03-04");
   await page.getByLabel("Reference").fill(`FILT-OLD-${stamp}`);
@@ -56,6 +59,7 @@ test("the list narrows by date and by vendor, and the two work together", async 
 
   // ---- Vendor, on top of the dates -------------------------------------
   await page.goto("/expenses?tab=direct&period=all");
+  await page.locator("select[name='vendorId'] + input").waitFor({ state: "attached" });
   await page.locator("select[name='vendorId']").selectOption(vendorId);
   await page.getByRole("button", { name: "Apply" }).click();
   await expect(page).toHaveURL(new RegExp(`vendorId=${vendorId}`));

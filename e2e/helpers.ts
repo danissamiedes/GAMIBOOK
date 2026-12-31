@@ -80,6 +80,10 @@ export async function activeDay(page: Page): Promise<string> {
  */
 export async function pickParty(page: Page, field = "vendorId"): Promise<string> {
   const select = page.locator(`select[name='${field}']`);
+  // A picker you can type into mounts a search box beside its select, and
+  // React settles the select's value as it does. Waiting for the box is
+  // waiting for the field to be live: a choice made before that is undone.
+  await page.locator(`select[name='${field}'] + input`).waitFor({ state: "attached" });
   const value = await select
     .locator("option")
     .evaluateAll(

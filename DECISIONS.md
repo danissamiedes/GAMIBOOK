@@ -4826,3 +4826,48 @@ and what the statement will show when it clears.
 The reference field learned a label rather than being duplicated, and the
 create action learned where to send a refusal back to. Both are one-line
 changes that avoided a second copy of the expense form.
+
+## Pickers you can type into
+
+A dropdown only ever jumped to the first letter, which is no use against a
+chart of a hundred accounts or a list of several hundred vendors: finding
+"2100 Loan Payable" meant knowing it was filed under Liabilities and scrolling
+past everything between. Typing now narrows the list to the rows that contain
+what was typed — every word, anywhere, in the code or the name — so "loan"
+finds "2100 Loan Payable" and "1210 Staff Loans", and "2100" finds it by
+number.
+
+It is still a `<select>` underneath, and that is the point. The select holds
+the value, so every form posts exactly what it always did, each server action
+reads one field, and a browser with no script — or one where the component
+fails to hydrate — gets the dropdown it had before rather than a dead text
+box. The search box only appears once the page is live in a browser. Three
+details follow from that arrangement and are worth writing down:
+
+- `required` moves to the box somebody can see. The select is hidden once the
+  box exists, and a browser refuses to report a validation failure on a field
+  nobody can see.
+- Nothing chosen leaves the box empty, with "Select…" or "None" as its
+  placeholder rather than its value. Words sitting in the box look like an
+  answer, and `required` would have counted them as one.
+- The list is drawn against the window rather than inside the field. A picker
+  on a document line sits in a table that scrolls sideways, and anything drawn
+  inside that table is cut off at its edge.
+
+What it will not do is accept something that is not on the list. Typing is for
+finding, not for adding: an account that does not exist cannot be posted to,
+and a half-typed vendor name is how one supplier ends up in the books twice.
+Screens that can add on the spot keep "+ New …" as a row in the list — an
+action, never a value — and it stays at the top while the names below it
+narrow.
+
+Two forms of the same component, because the screens are in two shapes.
+Pickers built from data (accounts grouped by where they sit in the chart,
+parties, classes, items) pass groups; the long tail of screens that already
+wrote their own `<option>`s pass those instead and are read as they stand.
+The group headings survive into the list, so a purchase coded to an asset
+still looks different from an expense while it is being chosen.
+
+While the list is open, the arrow keys, Enter and Escape belong to it and stop
+there. The line grid reads Enter as "move down", and without that the account
+chosen with Enter came with a new blank row underneath it.

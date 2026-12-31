@@ -1,4 +1,5 @@
 import { pageTitle } from "@/lib/brand";
+import { SearchableSelect } from "@/components/search-select";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import type { VendorKind } from "@prisma/client";
@@ -620,7 +621,7 @@ export default async function BillPaymentsPage({
                 />
               </Field>
               <Field label="Paid from">
-                <Select
+                <SearchableSelect
                   name="paymentAccountId"
                   defaultValue={paymentAccounts[0]?.id}
                 >
@@ -629,7 +630,7 @@ export default async function BillPaymentsPage({
                       {account.code} — {account.name}
                     </option>
                   ))}
-                </Select>
+                </SearchableSelect>
               </Field>
               <Field label="Method">
                 <Select name="method" defaultValue="BANK_TRANSFER">

@@ -1,7 +1,9 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Button, Input, Select } from "@/components/ui";
+import { Button, Input } from "@/components/ui";
+import { SearchSelect } from "@/components/search-select";
+import { oneGroup } from "@/components/picker-options";
 import { ClassSelect } from "@/components/class-select";
 import { LINE_GRID_HINT, useLineGrid } from "@/components/line-grid";
 import { RowGrip } from "@/components/row-grip";
@@ -113,20 +115,20 @@ export function JournalLineEditor({
                 }
               >
                 <td className="py-1 pr-2">
-                  <Select
+                  <SearchSelect
                     name={`line-${index}-accountId`}
+                    ariaLabel={`Account for line ${index + 1}`}
+                    groups={oneGroup(
+                      accounts.map((account) => ({
+                        value: account.id,
+                        label: `${account.code} — ${account.name}`,
+                      })),
+                    )}
                     value={line.accountId}
-                    onChange={(event) =>
-                      update(index, { accountId: event.target.value })
-                    }
-                  >
-                    <option value="">Select an account…</option>
-                    {accounts.map((account) => (
-                      <option key={account.id} value={account.id}>
-                        {account.code} — {account.name}
-                      </option>
-                    ))}
-                  </Select>
+                    onChange={(accountId) => update(index, { accountId })}
+                    emptyLabel="Select an account…"
+                    placeholder="Type to find an account"
+                  />
                 </td>
                 <td className="py-1 pr-2">
                   <Input

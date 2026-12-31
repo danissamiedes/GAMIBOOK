@@ -1,9 +1,10 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { AccountOptions } from "@/components/account-options";
+import { SearchSelect } from "@/components/search-select";
+import { accountGroups } from "@/components/picker-options";
 import { ClassSelect } from "@/components/class-select";
-import { Button, Input, Select } from "@/components/ui";
+import { Button, Input } from "@/components/ui";
 import { LINE_GRID_HINT, useLineGrid } from "@/components/line-grid";
 import { RowGrip } from "@/components/row-grip";
 import type { AccountGroup } from "@/lib/ledger/coding-accounts";
@@ -149,15 +150,16 @@ export function CodingLineEditor({
                   />
                 </td>
                 <td className="py-1 pr-2">
-                  <Select
+                  <SearchSelect
                     name={`line-${index}-accountId`}
+                    ariaLabel={`Account for line ${index + 1}`}
+                    groups={accountGroups(accounts)}
                     value={line.accountId}
-                    onChange={(event) => update(index, { accountId: event.target.value })}
+                    onChange={(accountId) => update(index, { accountId })}
+                    emptyLabel="Select…"
+                    placeholder="Type to find an account"
                     required
-                  >
-                    <option value="">Select…</option>
-                    <AccountOptions groups={accounts} />
-                  </Select>
+                  />
                 </td>
                 {classed ? (
                   <td className="py-1 pr-2">

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { SearchableSelect } from "@/components/search-select";
 import { pageTitle } from "@/lib/brand";
 import { prisma } from "@/lib/db";
 import { companyScope, sectionScope } from "@/lib/session-scope";
@@ -16,7 +17,7 @@ import {
   EmptyState,
   Field,
   PageHeader,
-  Select,
+  
 } from "@/components/ui";
 import { PARTIES, readParty, type PartyKey } from "./party";
 
@@ -166,7 +167,7 @@ export default async function VendorCreditsPage({
             to={period.to ? isoDate(period.to) : ""}
           />
           <Field label={config.noun}>
-            <Select
+            <SearchableSelect
               key={vendorId || "all"}
               name="vendorId"
               defaultValue={vendorId}
@@ -179,7 +180,7 @@ export default async function VendorCreditsPage({
                   {one.isActive ? "" : " (inactive)"}
                 </option>
               ))}
-            </Select>
+            </SearchableSelect>
           </Field>
           <Button type="submit">Apply</Button>
           {filtered ? (

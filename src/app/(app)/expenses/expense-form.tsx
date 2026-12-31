@@ -56,6 +56,8 @@ export function ExpenseForm({
   partyLabel,
   partyKind = "REGULAR",
   partyRequired,
+  referenceLabel = "Reference",
+  referenceHint = "Required — the OR, invoice or cheque number this comes from.",
   accounts,
   classes = [],
   paymentAccounts,
@@ -97,6 +99,14 @@ export function ExpenseForm({
   /** Which list "+ New" adds to: a supplier, or somebody on the time clock. */
   partyKind?: "REGULAR" | "CONSULTANT";
   partyRequired: boolean;
+  /**
+   * What the reference is called on this screen. A cheque has a number and
+   * calling it "Reference" there means somebody has to work out that the two
+   * words mean the same box; the field itself is unchanged, because a cheque
+   * number *is* the reference the payment comes from.
+   */
+  referenceLabel?: string;
+  referenceHint?: string;
   /** The whole chart, grouped — not only the expense accounts (SPEC §8.2). */
   accounts: AccountGroup[];
   /** This book's classes. Empty and the Class column is not rendered. */
@@ -204,10 +214,7 @@ export function ExpenseForm({
               defaultValue={isoDate(editing?.date ?? prefill?.date ?? today())}
             />
           </Field>
-          <Field
-            label="Reference"
-            hint="Required — the OR, invoice or cheque number this comes from."
-          >
+          <Field label={referenceLabel} hint={referenceHint}>
             <Input
               name="reference"
               required

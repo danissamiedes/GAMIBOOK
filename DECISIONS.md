@@ -4792,3 +4792,37 @@ items, and the loser's work is somebody's second copy.
 Verified by forcing the pass budget to 1 ms, which sends one message per pass:
 a three-message batch went from selection to "All 3 emails went out" through
 three chained passes with nothing clicked after Send selected.
+
+## Deposits and cheques under Banking
+
+Two ways money moves that the app had no screen for, now both on Banking and
+on Quick actions.
+
+**Record deposit** posts a general entry shaped like the statement line it
+will be reconciled against: one debit to the account the money went into, and
+a credit per source. A day's takings banked with a refund cheque is two lines
+and one deposit, because that is what the bank will show. It refuses a line
+coded to the account being deposited into — a pair of entries that cancel is
+not a deposit — and it says so rather than posting them.
+
+It is deliberately not a document. A sale belongs on a sales receipt or an
+invoice, where the customer and the item are recorded; coding takings straight
+to income from here would lose that. What it is for is money no document
+covers — interest, a bank refund, capital put in — and for emptying
+undeposited funds into the bank, where the receipts behind the balance are
+already recorded. Linking a deposit to the individual receipts sitting in
+undeposited funds was considered and declined for now: it needs a record of
+its own so nothing can be deposited twice, and the simple form was the ask.
+
+**Record check** is a direct expense and not a new kind of record. A cheque is
+money out of an account, coded to what it bought, against whoever was paid —
+exactly an expense — so it lands in the expenses list, on the P&L and in the
+vendor's history with everything else. A separate cheque register would have
+meant two places to look for the same spending. The screen changes only what a
+cheque needs: it can be drawn on a bank account and not a credit card, and the
+reference is called the cheque number, which is what is printed on the stub
+and what the statement will show when it clears.
+
+The reference field learned a label rather than being duplicated, and the
+create action learned where to send a refusal back to. Both are one-line
+changes that avoided a second copy of the expense form.

@@ -95,6 +95,10 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
       sales && { href: "/invoices/new", label: "Record invoice" },
       sales && { href: "/sales-receipts/new", label: "Record sales receipt" },
       sales && { href: "/payments#record", label: "Record customer payment" },
+      // Banking's two: money in that no document covers, and money out by
+      // cheque. Both are everyday bookkeeping, so they belong on this menu.
+      scope.hasSection("BANKING") && { href: "/banking/deposit", label: "Record direct deposit" },
+      vendors && { href: "/banking/check", label: "Record check" },
     ]),
   };
 
@@ -157,6 +161,10 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
       label: "Banking",
       items: only([
         scope.hasSection("BANKING") && { href: "/banking", label: "Banking" },
+        scope.hasSection("BANKING") && { href: "/banking/deposit", label: "Record deposit" },
+        // Writing a cheque records spending, so it needs the section that
+        // spending lives in — not Banking, which is accounts and statements.
+        vendors && { href: "/banking/check", label: "Record check" },
         scope.hasSection("BANKING") && { href: "/banking/match", label: "Match" },
         scope.hasSection("BANKING") && { href: "/banking/reconcile", label: "Reconcile" },
       ]),

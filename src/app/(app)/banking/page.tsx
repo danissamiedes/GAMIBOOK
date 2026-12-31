@@ -165,6 +165,17 @@ export default async function BankingPage({
         } waiting to be matched`}
       />
 
+      {/* The two things somebody comes to Banking to *record*, rather than to
+          reconcile. Both post on the spot. */}
+      <div className="mt-4 flex flex-wrap gap-2">
+        <Link href="/banking/deposit">
+          <Button>Record deposit</Button>
+        </Link>
+        <Link href="/banking/check">
+          <Button variant="secondary">Record check</Button>
+        </Link>
+      </div>
+
       {params.error ? <Alert tone="error">{params.error}</Alert> : null}
       {params.saved ? <Alert tone="success">Saved.</Alert> : null}
 

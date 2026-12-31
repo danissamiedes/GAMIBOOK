@@ -51,13 +51,20 @@ function readForm(formData: FormData) {
   };
 }
 
-async function create(section: Section, kind: "DIRECT" | "BILL", formData: FormData) {
+async function create(
+  section: Section,
+  kind: "DIRECT" | "BILL",
+  formData: FormData,
+  /** Where a refusal goes back to, when it is not the screen this normally is. */
+  backTo?: string,
+) {
   const scope = await sectionScope(section);
   const form = readForm(formData);
   const back =
-    section === "CONSULTANTS"
+    backTo ??
+    (section === "CONSULTANTS"
       ? "/consultant-bills/new"
-      : `/expenses/new?tab=${kind === "BILL" ? "bill" : "direct"}`;
+      : `/expenses/new?tab=${kind === "BILL" ? "bill" : "direct"}`);
   if (form.lines.length === 0) failTo(back, "Enter at least one line");
 
   // Who it was paid to, or is owed to, is not optional on either form: an
@@ -187,6 +194,19 @@ async function save(section: Section, formData: FormData) {
 
 export async function createDirectExpense(formData: FormData) {
   return create("VENDORS", "DIRECT", formData);
+}
+
+/**
+ * A cheque written against a bank account (SPEC §8.4).
+ *
+ * The same posting as any direct expense, because that is what it is: money
+ * out of an account, coded to what it bought, against the vendor it was paid
+ * to. What the cheque screen adds is which accounts it may be drawn on and
+ * what the reference is called — not a second kind of record, which would put
+ * the same spending in two places to look for it.
+ */
+export async function createCheck(formData: FormData) {
+  return create("VENDORS", "DIRECT", formData, "/banking/check");
 }
 
 export async function createVendorBill(formData: FormData) {

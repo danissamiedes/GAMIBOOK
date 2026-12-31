@@ -4899,3 +4899,28 @@ Three things deliberately do not come with it:
 The copy says where it came from in a note above the form, and asks for the
 date and the reference to be checked. Copying is also offered on a voided
 document, which is exactly when redoing something is wanted.
+
+## Unpaid bills and open invoices
+
+Two list reports beside the aging ones: **Unpaid bills** under Vendors, and
+**Open invoices** under Customers. The aging reports answer how old a debt is;
+these answer which documents make it up — grouped by the party, counted,
+oldest first, with a subtotal per party and the full amount shown beside what
+is left on each document.
+
+Both read the same `openPayablesAsOf` / `openInvoicesAsOf` queries the aging
+reports read, so the two can never disagree about what was outstanding on a
+date. That is also why both take an "as of" date rather than a period: a
+document is open or it is not, and the question is always asked about a
+moment. A draft is not on either report, because nobody owes anything on a
+document that has not been issued.
+
+Past due is left blank rather than negative on a document that is not yet due.
+A line shows its own currency, and the subtotals are in the book's currency at
+each document's own rate, with a note under the table whenever the two differ.
+
+Unpaid bills includes vendor credits, which show negative — the same way the
+A/P aging counts them, since a credit lowers what that payee is owed whether or
+not it has been set against a particular bill. There is no PDF of either report
+yet: the PDF renderer is wired to the scheduled-report kinds, so adding one
+means adding a kind to that enum, and the file export covers the need for now.

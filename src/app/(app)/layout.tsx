@@ -116,6 +116,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
         sales && { href: "/sales-receipts/import", label: "Import sales receipts" },
         sales && { href: "/payments", label: "Payments" },
         sales && { href: "/reports/sales-by-customer", label: "Sales by customer" },
+        sales && { href: "/reports/open-invoices", label: "Open invoices" },
         sales && { href: "/reports/ar-aging", label: "A/R Aging" },
       ]),
     },
@@ -154,6 +155,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
         // A consultant's work order and a supplier's bill are settled the same
         // way, so these belong to whoever holds either section (SPEC §6).
         payables && { href: "/bill-payments", label: "Bill payments" },
+        vendors && { href: "/reports/unpaid-bills", label: "Unpaid bills" },
         payables && { href: "/reports/ap-aging", label: "A/P Aging" },
       ]),
     },

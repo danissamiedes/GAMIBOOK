@@ -91,9 +91,16 @@ export type OpenDocumentRow = {
   partyId: string;
   partyName: string;
   label: string;
+  /** The document's own date — when it was issued, not when it falls due. */
+  date: Date;
   dueDate: Date;
   currency: string;
   fxRate: Prisma.Decimal;
+  /** What the document was for, before anything was set against it. */
+  amount: Prisma.Decimal;
+  /** The number it carries, where it has one: an invoice number, a supplier's
+   * reference. Null on a document that was never numbered. */
+  number: string | null;
   balanceDue: Prisma.Decimal;
 };
 
@@ -106,6 +113,9 @@ export async function openInvoicesAsOf(
            i."customerId"    AS "partyId",
            c."name"          AS "partyName",
            COALESCE(i."invoiceNumber", 'draft') AS "label",
+           i."invoiceNumber" AS "number",
+           i."issueDate"     AS "date",
+           i."total"         AS "amount",
            i."dueDate",
            i."currency",
            i."fxRate",
@@ -163,6 +173,9 @@ export async function openPayablesAsOf(
            v."name"     AS "partyName",
            v."kind"     AS "partyKind",
            COALESCE(w."workOrderNumber", 'draft') AS "label",
+           w."workOrderNumber" AS "number",
+           w."issueDate"       AS "date",
+           w."total"           AS "amount",
            w."dueDate",
            w."currency",
            w."fxRate",
@@ -207,6 +220,9 @@ export async function openPayablesAsOf(
            v."name"     AS "partyName",
            v."kind"     AS "partyKind",
            x."description" AS "label",
+           x."reference"   AS "number",
+           x."date",
+           x."amount",
            COALESCE(x."dueDate", x."date") AS "dueDate",
            x."currency",
            x."fxRate",
@@ -268,6 +284,9 @@ export async function openPayablesAsOf(
            v."name"     AS "partyName",
            v."kind"     AS "partyKind",
            c."reference" AS "label",
+           c."reference" AS "number",
+           c."date",
+           -c."amount"   AS "amount",
            c."date"      AS "dueDate",
            c."currency",
            c."fxRate",

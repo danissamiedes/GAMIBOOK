@@ -28,9 +28,11 @@ const sheet: ReportSheet = {
   ],
 };
 
-async function read(workbook: Buffer) {
+async function read(bytes: Buffer) {
   const book = new ExcelJS.Workbook();
-  await book.xlsx.load(workbook);
+  // ExcelJS types `load` as taking a resizable Buffer; what we have is a
+  // plain one, and the library reads either.
+  await book.xlsx.load(bytes as unknown as Parameters<typeof book.xlsx.load>[0]);
   return book.worksheets[0];
 }
 

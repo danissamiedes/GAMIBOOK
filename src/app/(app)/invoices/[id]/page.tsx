@@ -317,8 +317,17 @@ export default async function InvoicePage({
             </form>
           </>
         ) : null}
+        {/* Drafting, not issuing: a new document filled in from this one,
+            dated today and numbered only when it is issued. Offered on a void
+            one too, since redoing what was voided is when it is wanted. */}
+        <Link
+          href={`/${receipt ? "sales-receipts" : "invoices"}/new?copy=${invoice.id}`}
+          className={isDraft ? undefined : "ml-auto"}
+        >
+          <Button variant="secondary">Copy</Button>
+        </Link>
         {invoice.status !== "VOID" ? (
-          <Link href={editHref} className={isDraft ? undefined : "ml-auto"}>
+          <Link href={editHref}>
             <Button variant="secondary">Edit</Button>
           </Link>
         ) : null}

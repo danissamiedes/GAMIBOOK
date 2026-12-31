@@ -202,8 +202,21 @@ export default async function ExpensePage({
             <Button variant="ghost">{expense.vendor.name}</Button>
           </Link>
         ) : null}
+        {/* Copying is drafting, not posting: it opens a new document filled in
+            from this one and waits. Offered on a void one too, since redoing
+            something that was voided is exactly when it is wanted. */}
+        <Link
+          href={
+            consultant
+              ? `/consultant-bills/new?copy=${expense.id}`
+              : `/expenses/new?copy=${expense.id}`
+          }
+          className="ml-auto"
+        >
+          <Button variant="secondary">Copy</Button>
+        </Link>
         {expense.status !== "VOID" ? (
-          <Link href={editHref} className="ml-auto">
+          <Link href={editHref}>
             <Button variant="secondary">Edit</Button>
           </Link>
         ) : null}

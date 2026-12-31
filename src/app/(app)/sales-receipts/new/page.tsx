@@ -1,4 +1,5 @@
 import { pageTitle } from "@/lib/brand";
+import { invoiceToCopy } from "../../invoices/copy-source";
 import { SearchableSelect } from "@/components/search-select";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -42,10 +43,11 @@ export const metadata = { title: pageTitle("Record a sales receipt") };
 export default async function NewSalesReceiptPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; customerId?: string }>;
+  searchParams: Promise<{ error?: string; customerId?: string; copy?: string }>;
 }) {
   const scope = await sectionScope("SALES");
   const params = await searchParams;
+  const copied = params.copy ? await invoiceToCopy(scope.companyId, params.copy) : null;
 
   const company = await prisma.company.findFirstOrThrow({
     where: { id: scope.companyId },
@@ -149,6 +151,12 @@ export default async function NewSalesReceiptPage({
         description="A sale that was paid on the spot. It is recorded as an invoice issued and settled the same day, so it never shows as receivable."
       />
       {params.error ? <Alert tone="error">{params.error}</Alert> : null}
+      {copied ? (
+        <Alert tone="info">
+          Copied from {copied.from}. Nothing is recorded until you save it — check the date and
+          the amounts first.
+        </Alert>
+      ) : null}
 
       <Card className="mt-4">
         <form action={create} className="space-y-4">
@@ -160,7 +168,7 @@ export default async function NewSalesReceiptPage({
                 name="customerId"
                 kind="CUSTOMER"
                 options={customers}
-                defaultValue={params.customerId ?? customers[0]?.id}
+                defaultValue={copied?.customerId ?? params.customerId ?? customers[0]?.id}
                 noneLabel={null}
                 defaultCurrency={company.baseCurrency}
                 currencies={SUPPORTED_CURRENCIES}
@@ -186,6 +194,7 @@ export default async function NewSalesReceiptPage({
               classes={classes}
               currency={company.baseCurrency}
               defaultAccountId={firstCodingAccount(accounts)}
+              initialLines={copied?.codingLines}
               descriptionRequired
               descriptionPlaceholder="What was sold"
             />

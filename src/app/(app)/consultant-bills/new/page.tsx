@@ -6,6 +6,7 @@ import { codingAccounts } from "@/lib/ledger/coding-accounts";
 import { Alert, Button, PageHeader } from "@/components/ui";
 import { ExpenseForm } from "../../expenses/expense-form";
 import { createConsultantBill } from "../../expenses/actions";
+import { expenseToCopy } from "../../expenses/copy-source";
 import { activeClasses } from "@/lib/classes/classes";
 
 export const metadata = { title: pageTitle("Record a consultant bill") };
@@ -14,10 +15,13 @@ export const metadata = { title: pageTitle("Record a consultant bill") };
 export default async function NewConsultantBillPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string }>;
+  searchParams: Promise<{ error?: string; copy?: string }>;
 }) {
   const scope = await sectionScope("CONSULTANTS");
   const params = await searchParams;
+  const copied = params.copy
+    ? await expenseToCopy({ companyId: scope.companyId }, params.copy, "CONSULTANT")
+    : null;
 
   const [company, consultants, accounts, classes] = await Promise.all([
     prisma.company.findFirstOrThrow({
@@ -48,6 +52,15 @@ export default async function NewConsultantBillPage({
       {params.error ? <Alert tone="error">{params.error}</Alert> : null}
 
       <ExpenseForm
+        intro={
+          copied ? (
+            <Alert tone="info">
+              Copied from {copied.from}. Nothing is recorded until you save it — check the date
+              and the reference first.
+            </Alert>
+          ) : null
+        }
+        prefill={copied?.prefill ?? null}
         action={createConsultantBill}
         kind="BILL"
         editing={null}

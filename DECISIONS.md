@@ -4871,3 +4871,31 @@ still looks different from an expense while it is being chosen.
 While the list is open, the arrow keys, Enter and Escape belong to it and stop
 there. The line grid reads Enter as "move down", and without that the account
 chosen with Enter came with a new blank row underneath it.
+
+## Copying a document
+
+**Copy** sits beside Edit on a bill, a direct expense, a consultant bill, an
+invoice and a sales receipt. It opens a new document filled in from that one
+and stops: nothing is posted, nothing is issued, and the two are unrelated in
+the ledger. A copy is a document in its own right, with its own number when it
+comes to be issued — the same bargain the journal entry's "Copy to a new
+entry" has always made.
+
+Three things deliberately do not come with it:
+
+- **The date.** A copy opens dated today. The reason to copy last month's bill
+  is that it is this month's turn, and a date silently inherited from three
+  months ago is the kind of mistake only found when the period will not close.
+  A bill's due date goes with it, since that is worked out from the date and
+  the terms.
+- **The receipt or file link.** One scan belongs to one document. The same
+  image filed against two expenses is how a supplier gets paid twice.
+- **A number this business issues.** A sales receipt's number is left blank,
+  because two receipts cannot share one. A purchase's reference *is* carried
+  over, because it is the supplier's number, usually a step on from the last
+  one — retyping the whole string to change one character of it is the work
+  this is meant to save.
+
+The copy says where it came from in a note above the form, and asks for the
+date and the reference to be checked. Copying is also offered on a voided
+document, which is exactly when redoing something is wanted.

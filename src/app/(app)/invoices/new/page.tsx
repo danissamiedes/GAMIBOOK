@@ -1,4 +1,5 @@
 import { pageTitle } from "@/lib/brand";
+import { invoiceToCopy } from "../copy-source";
 import { redirect } from "next/navigation";
 import { recalculateTotals } from "@/lib/invoices/service";
 import { prisma } from "@/lib/db";
@@ -20,10 +21,11 @@ export const metadata = { title: pageTitle("New invoice") };
 export default async function NewInvoicePage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; customerId?: string }>;
+  searchParams: Promise<{ error?: string; customerId?: string; copy?: string }>;
 }) {
   const scope = await sectionScope("SALES");
   const params = await searchParams;
+  const copied = params.copy ? await invoiceToCopy(scope.companyId, params.copy) : null;
 
   const company = await prisma.company.findFirstOrThrow({ where: { id: scope.companyId } });
   const [customers, incomeAccounts, items, classes] = await Promise.all([
@@ -131,7 +133,8 @@ export default async function NewInvoicePage({
     redirect(`/invoices/${invoice.id}`);
   }
 
-  const defaultCustomer = customers.find((c) => c.id === params.customerId) ?? customers[0];
+  const defaultCustomer =
+    customers.find((c) => c.id === (copied?.customerId ?? params.customerId)) ?? customers[0];
 
   return (
     <>
@@ -141,6 +144,11 @@ export default async function NewInvoicePage({
       />
       {params.error === "lines" ? (
         <Alert tone="error">Add at least one line with a description, quantity and rate.</Alert>
+      ) : null}
+      {copied ? (
+        <Alert tone="info">
+          Copied from {copied.from}. Nothing is issued until you say so — check the dates first.
+        </Alert>
       ) : null}
 
       <Card className="mt-4">
@@ -166,7 +174,7 @@ export default async function NewInvoicePage({
               <Input type="date" name="dueDate" />
             </Field>
             <Field label="Currency">
-              <Select name="currency" defaultValue={defaultCustomer.defaultCurrency}>
+              <Select name="currency" defaultValue={copied?.currency ?? defaultCustomer.defaultCurrency}>
                 {[...new Set([company.baseCurrency, ...customers.map((c) => c.defaultCurrency)])].map(
                   (currency) => (
                     <option key={currency} value={currency}>
@@ -182,7 +190,12 @@ export default async function NewInvoicePage({
             label={`Exchange rate (${company.baseCurrency} per unit)`}
             hint={`Leave at 1 when invoicing in ${company.baseCurrency}. The receivable is later relieved at this rate, whatever the payment's rate turns out to be.`}
           >
-            <Input name="fxRate" inputMode="decimal" defaultValue="1" className="max-w-xs" />
+            <Input
+              name="fxRate"
+              inputMode="decimal"
+              defaultValue={copied?.fxRate ?? "1"}
+              className="max-w-xs"
+            />
           </Field>
 
           <DocumentLineEditor
@@ -195,12 +208,13 @@ export default async function NewInvoicePage({
               accountId: item.incomeAccountId,
             }))}
             accountLabel="Income account"
-            currency={defaultCustomer.defaultCurrency}
+            currency={copied?.currency ?? defaultCustomer.defaultCurrency}
             defaultAccountId={firstCodingAccount(incomeAccounts)}
+            initialLines={copied?.documentLines}
           />
 
           <Field label="Memo">
-            <Input name="memo" />
+            <Input name="memo" defaultValue={copied?.memo ?? ""} />
           </Field>
 
           <div className="flex gap-2">

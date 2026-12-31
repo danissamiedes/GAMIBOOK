@@ -7,6 +7,7 @@ import { codingAccounts } from "@/lib/ledger/coding-accounts";
 import { Alert, Button, PageHeader } from "@/components/ui";
 import { ExpenseForm } from "../expense-form";
 import { createDirectExpense, createVendorBill } from "../actions";
+import { expenseToCopy } from "../copy-source";
 import { activeClasses } from "@/lib/classes/classes";
 
 export const metadata = { title: pageTitle("Record an expense") };
@@ -20,11 +21,17 @@ export const metadata = { title: pageTitle("Record an expense") };
 export default async function NewExpensePage({
   searchParams,
 }: {
-  searchParams: Promise<{ tab?: string; error?: string; inbox?: string }>;
+  searchParams: Promise<{ tab?: string; error?: string; inbox?: string; copy?: string }>;
 }) {
   const scope = await sectionScope("VENDORS");
   const params = await searchParams;
-  const bill = params.tab === "bill";
+
+  // A copy opens on the tab the document it came from belongs to: copying a
+  // bill and landing on the direct-expense form would record it as paid.
+  const copied = params.copy
+    ? await expenseToCopy({ companyId: scope.companyId }, params.copy, "REGULAR")
+    : null;
+  const bill = copied ? copied.prefill.kind === "BILL" : params.tab === "bill";
 
   const [company, vendors, accounts, paymentAccounts, classes] = await Promise.all([
     prisma.company.findFirstOrThrow({
@@ -77,6 +84,15 @@ export default async function NewExpensePage({
       {params.error ? <Alert tone="error">{params.error}</Alert> : null}
 
       <ExpenseForm
+        intro={
+          copied ? (
+            <Alert tone="info">
+              Copied from {copied.from}. Nothing is recorded until you save it — check the date
+              and the reference first.
+            </Alert>
+          ) : null
+        }
+        prefill={copied?.prefill ?? null}
         action={bill ? createVendorBill : createDirectExpense}
         kind={bill ? "BILL" : "DIRECT"}
         editing={null}

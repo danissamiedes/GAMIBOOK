@@ -1,4 +1,5 @@
 import { pageTitle } from "@/lib/brand";
+import { SelectAll } from "@/components/select-all";
 import Link from "next/link";
 import { prisma } from "@/lib/db";
 import { sectionScope } from "@/lib/session-scope";
@@ -332,7 +333,11 @@ export default async function WorkOrdersPage({
             <DataTable>
               <thead>
                 <tr className="border-b border-slate-200 text-left text-xs uppercase tracking-wide text-slate-500 dark:border-slate-800">
-                  <th className="py-2 w-8"></th>
+                  <th className="py-2 w-8">
+                    {/* Ticks the rows that have a box — a work order already
+                        approved and billed has none, and is not swept up. */}
+                    <SelectAll field="selected" label="Select every work order listed" />
+                  </th>
                   <th className="py-2">Number</th>
                   <th className="py-2">Consultant</th>
                   <th className="py-2">Date</th>

@@ -61,6 +61,7 @@ export async function GET(
       date: row.date,
       entryNumber: row.entryNumber,
       source: sourceLabel(row.sourceType),
+      reference: row.reference,
       description: row.description ?? row.memo ?? "",
       partyName: row.partyName,
       debit: row.debit.toFixed(2),

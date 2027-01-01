@@ -2,6 +2,7 @@ import type { AccountType } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { money, type Money } from "@/lib/money";
 import { normalBalance } from "@/lib/ledger/accounts";
+import { documentFor, sourceDocuments } from "@/lib/reports/source-documents";
 
 /**
  * The lines behind a total (SPEC §12).
@@ -42,6 +43,10 @@ export type DetailLine = {
   description: string | null;
   sourceType: string;
   sourceId: string | null;
+  /** The source document's own number, where it has one. */
+  reference: string | null;
+  /** That document's page, so a line drills one step further (SPEC §12). */
+  href: string | null;
   partyName: string | null;
   debit: Money;
   credit: Money;
@@ -151,9 +156,16 @@ export async function transactionDetail(options: {
     }),
   ]);
 
+  // One lookup for every line's document, rather than one per line.
+  const documents = await sourceDocuments(
+    options.companyId,
+    lines.map((line) => ({ sourceType: line.entry.sourceType, sourceId: line.entry.sourceId })),
+  );
+
   const sums = new Map(grouped.map((row) => [row.accountId, row._sum]));
   const byAccount = new Map<string, DetailLine[]>(ids.map((id) => [id, []]));
   for (const line of lines) {
+    const document = documentFor(documents, line.entry.sourceType, line.entry.sourceId);
     byAccount.get(line.accountId)?.push({
       lineId: line.id,
       entryId: line.entry.id,
@@ -163,6 +175,8 @@ export async function transactionDetail(options: {
       description: line.description,
       sourceType: line.entry.sourceType,
       sourceId: line.entry.sourceId,
+      reference: document.reference,
+      href: document.href,
       partyName: line.customer?.name ?? line.vendor?.name ?? null,
       debit: money(line.debit),
       credit: money(line.credit),

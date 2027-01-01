@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db";
+import { documentFor, sourceDocuments } from "@/lib/reports/source-documents";
 import { money, type Money } from "@/lib/money";
 import { normalBalance } from "@/lib/ledger/accounts";
 
@@ -16,6 +17,10 @@ export type LedgerLine = {
   description: string | null;
   sourceType: string;
   sourceId: string | null;
+  /** The source document's own number, where it has one. */
+  reference: string | null;
+  /** That document's page, so a line drills one step further (SPEC §12). */
+  href: string | null;
   partyName: string | null;
   debit: Money;
   credit: Money;
@@ -68,12 +73,19 @@ export async function accountDetail(options: {
     }),
   ]);
 
+  // One lookup for every line's document, rather than one per line.
+  const documents = await sourceDocuments(
+    options.companyId,
+    lines.map((line) => ({ sourceType: line.entry.sourceType, sourceId: line.entry.sourceId })),
+  );
+
   const debitNormal = normalBalance(account.type) === "DEBIT";
   const openingNet = money(openingSums._sum.debit ?? 0).minus(money(openingSums._sum.credit ?? 0));
   const opening = debitNormal ? openingNet : openingNet.negated();
 
   let running = opening;
   const rows: LedgerLine[] = lines.map((line) => {
+    const document = documentFor(documents, line.entry.sourceType, line.entry.sourceId);
     const movement = debitNormal
       ? money(line.debit).minus(money(line.credit))
       : money(line.credit).minus(money(line.debit));
@@ -87,6 +99,8 @@ export async function accountDetail(options: {
       description: line.description,
       sourceType: line.entry.sourceType,
       sourceId: line.entry.sourceId,
+      reference: document.reference,
+      href: document.href,
       partyName: line.customer?.name ?? line.vendor?.name ?? null,
       debit: money(line.debit),
       credit: money(line.credit),
@@ -104,30 +118,7 @@ export async function accountDetail(options: {
   };
 }
 
-/**
- * Where a journal entry came from, so a drilled-into line can open its source
- * document — the second half of "every figure is drillable" (SPEC §12).
- */
-export function sourceDocumentHref(sourceType: string, sourceId: string | null): string | null {
-  if (!sourceId) return null;
-  switch (sourceType) {
-    case "INVOICE":
-      return `/invoices/${sourceId}`;
-    case "WORK_ORDER":
-      return `/work-orders/${sourceId}`;
-    case "INVOICE_PAYMENT":
-      return `/payments`;
-    case "CONSULTANT_PAYMENT":
-      // Named for the consultant case but used for every bill payment, a
-      // regular vendor's included: it is one register (SPEC §8.1/§8.2).
-      return `/bill-payments`;
-    case "EXPENSE":
-      return `/expenses`;
-    default:
-      return null;
-  }
-}
-
-export function sourceLabel(sourceType: string): string {
-  return sourceType.toLowerCase().replace(/_/g, " ");
-}
+// Where a line's document lives, and what it is called, now live with the
+// rest of the drill-down plumbing; re-exported here for the screens that
+// have always read them from this module.
+export { sourceDocumentHref, sourceLabel } from "@/lib/reports/source-documents";

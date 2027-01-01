@@ -4953,3 +4953,27 @@ means two things to keep in step with the screen, and the second one is always
 the one that is wrong. The company data export (Settings) is still CSV, which
 is right: that one is a data dump for another system to read, not a report for
 a person.
+
+## A drilled line opens its own document
+
+The drill-down behind a report figure, and the account ledger beside it, now
+carry a **Reference** column: the document's own number — a supplier's
+reference, an invoice number, a work order number — linked to that document's
+page. Clicking the reference on a direct expense opens that expense, not a
+list of expenses.
+
+Two things changed to make that work. The source link used to point at the
+register (`/expenses`, `/bill-payments`), which left the reader to find the
+row again; it now points at the document itself. And the references are read
+in one query per kind for the whole page, rather than one per line: a capped
+drill-down is a thousand lines, and a thousand round trips is a page that
+never loads.
+
+A line with no document of its own — a manual entry, a reclassification, an
+opening balance — shows a dash. The entry number beside it already opens the
+journal entry, which for those *is* the document. A bank transaction shows its
+reference, which is what the statement calls it, but has no page to link to.
+
+Every lookup is scoped to the company, so a line carrying an id from another
+book (a crafted URL, a bad migration) prints nothing rather than somebody
+else's reference. The account detail export carries the column too.

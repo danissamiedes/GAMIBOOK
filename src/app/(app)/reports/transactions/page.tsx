@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { sectionScope } from "@/lib/session-scope";
-import { sourceDocumentHref, sourceLabel } from "@/lib/reports/general-ledger";
+import { sourceLabel } from "@/lib/reports/general-ledger";
 import {
   DETAIL_LINE_CAP,
   parseAccountIds,
@@ -137,6 +137,7 @@ export default async function TransactionDetailPage({
                       <th className="py-2">Date</th>
                       <th className="py-2">Entry</th>
                       <th className="py-2">Source</th>
+                      <th className="py-2">Reference</th>
                       <th className="py-2">Description</th>
                       <th className="py-2">Party</th>
                       <th className="py-2 text-right">Debit</th>
@@ -145,7 +146,11 @@ export default async function TransactionDetailPage({
                   </thead>
                   <tbody>
                     {group.rows.map((row) => {
-                      const href = sourceDocumentHref(row.sourceType, row.sourceId);
+                      // The line's own document, where it has one: an
+                      // expense's reference, an invoice's number. Clicking it
+                      // opens that document, which is where a figure that
+                      // looks wrong gets put right.
+                      const href = row.href;
                       return (
                         <tr
                           key={row.lineId}
@@ -168,6 +173,15 @@ export default async function TransactionDetailPage({
                               sourceLabel(row.sourceType)
                             )}
                           </td>
+                          <td className="py-1.5 text-xs">
+                            {row.reference && href ? (
+                              <Link className="underline" href={href}>
+                                {row.reference}
+                              </Link>
+                            ) : (
+                              (row.reference ?? "—")
+                            )}
+                          </td>
                           <td className="py-1.5">{row.description ?? row.memo ?? "—"}</td>
                           <td className="py-1.5 text-slate-500">{row.partyName ?? "—"}</td>
                           <td className="py-1.5 text-right tabular-nums">
@@ -182,7 +196,7 @@ export default async function TransactionDetailPage({
                   </tbody>
                   <tfoot>
                     <tr className="font-medium">
-                      <td className="py-1.5" colSpan={5}>
+                      <td className="py-1.5" colSpan={6}>
                         {group.code} {group.name} — {amount(group.amount)}
                       </td>
                       <td className="py-1.5 text-right tabular-nums">{amount(group.debit)}</td>

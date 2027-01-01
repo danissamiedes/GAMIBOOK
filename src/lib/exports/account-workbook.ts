@@ -28,6 +28,8 @@ export type AccountLedgerRow = {
   date: Date;
   entryNumber: number;
   source: string;
+  /** The source document's own number, where it has one. */
+  reference: string | null;
   description: string;
   partyName: string | null;
   /** Decimal strings. Zero means "leave the cell empty", as the screen does. */
@@ -62,6 +64,7 @@ export async function buildAccountWorkbook(options: {
     { header: "Date", key: "date", width: 12 },
     { header: "Entry", key: "entry", width: 9 },
     { header: "Source", key: "source", width: 18 },
+    { header: "Reference", key: "reference", width: 18 },
     { header: "Description", key: "description", width: 44 },
     { header: "Party", key: "party", width: 26 },
     { header: "Debit", key: "debit", width: 15 },
@@ -87,9 +90,15 @@ export async function buildAccountWorkbook(options: {
   sheet.getCell("A3").font = { color: { argb: "FF64748B" } };
 
   const header = sheet.getRow(HEADER_ROW);
-  header.values = ["Date", "Entry", "Source", "Description", "Party", "Debit", "Credit", "Balance"];
+  // Taken from the columns themselves, so adding one cannot leave the
+  // headings a column out of step with the figures under them.
+  header.values = sheet.columns.map((column) => String(column.header ?? ""));
   header.font = { bold: true };
   sheet.views = [{ state: "frozen", ySplit: HEADER_ROW }];
+
+  /** A column's letter, A..Z, from the key it was declared with. */
+  const letterOf = (key: string) =>
+    String.fromCharCode(65 + sheet.columns.findIndex((column) => column.key === key));
 
   const numeric = (row: ExcelJS.Row, keys: string[]) => {
     for (const key of keys) row.getCell(key).numFmt = "#,##0.00";
@@ -114,6 +123,7 @@ export async function buildAccountWorkbook(options: {
       date: row.date,
       entry: row.entryNumber,
       source: row.source,
+      reference: row.reference ?? "",
       description: row.description,
       party: row.partyName ?? "",
       // Blank rather than 0 where there is no movement, matching the screen:
@@ -134,8 +144,9 @@ export async function buildAccountWorkbook(options: {
     description: "Closing balance",
     ...(options.rows.length > 0
       ? {
-          debit: { formula: `SUM(F${firstLineRow}:F${lastLineRow})` },
-          credit: { formula: `SUM(G${firstLineRow}:G${lastLineRow})` },
+          // The letters come from the columns, for the same reason.
+          debit: { formula: `SUM(${letterOf("debit")}${firstLineRow}:${letterOf("debit")}${lastLineRow})` },
+          credit: { formula: `SUM(${letterOf("credit")}${firstLineRow}:${letterOf("credit")}${lastLineRow})` },
         }
       : {}),
     balance: Number(money(options.closing).toFixed(2)),

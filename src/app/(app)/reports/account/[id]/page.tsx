@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { sectionScope } from "@/lib/session-scope";
-import { accountDetail, sourceDocumentHref, sourceLabel } from "@/lib/reports/general-ledger";
+import { accountDetail, sourceLabel } from "@/lib/reports/general-ledger";
 import { formatAccountingDate, isoDate, today } from "@/lib/dates";
 import { openEndedRange } from "@/lib/reports/report-range";
 import { formatMoney } from "@/lib/currency";
@@ -92,6 +92,7 @@ export default async function AccountDetailPage({
                 <th className="py-2">Date</th>
                 <th className="py-2">Entry</th>
                 <th className="py-2">Source</th>
+                <th className="py-2">Reference</th>
                 <th className="py-2">Description</th>
                 <th className="py-2">Party</th>
                 <th className="py-2 text-right">Debit</th>
@@ -102,14 +103,16 @@ export default async function AccountDetailPage({
             <tbody>
               {from ? (
                 <tr className="border-b border-slate-100 text-slate-500 dark:border-slate-800/60">
-                  <td className="py-1.5" colSpan={7}>
+                  <td className="py-1.5" colSpan={8}>
                     Opening balance
                   </td>
                   <td className="py-1.5 text-right tabular-nums">{amount(detail.opening)}</td>
                 </tr>
               ) : null}
               {detail.rows.map((row) => {
-                const href = sourceDocumentHref(row.sourceType, row.sourceId);
+                // The document behind the line — clicking its number opens
+                // the bill or invoice itself (SPEC §12).
+                const href = row.href;
                 return (
                   <tr key={row.lineId} className="border-b border-slate-100 dark:border-slate-800/60">
                     <td className="py-1.5">{formatAccountingDate(row.date)}</td>
@@ -127,6 +130,15 @@ export default async function AccountDetailPage({
                         sourceLabel(row.sourceType)
                       )}
                     </td>
+                    <td className="py-1.5 text-xs">
+                      {row.reference && href ? (
+                        <Link className="underline" href={href}>
+                          {row.reference}
+                        </Link>
+                      ) : (
+                        (row.reference ?? "—")
+                      )}
+                    </td>
                     <td className="py-1.5">{row.description ?? row.memo ?? "—"}</td>
                     <td className="py-1.5 text-slate-500">{row.partyName ?? "—"}</td>
                     <td className="py-1.5 text-right tabular-nums">
@@ -142,7 +154,7 @@ export default async function AccountDetailPage({
             </tbody>
             <tfoot>
               <tr className="border-t-2 border-slate-300 font-semibold dark:border-slate-700">
-                <td className="py-2" colSpan={5}>
+                <td className="py-2" colSpan={6}>
                   Closing balance
                 </td>
                 <td className="py-2 text-right tabular-nums">{amount(detail.totalDebit)}</td>

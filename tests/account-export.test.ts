@@ -12,6 +12,7 @@ const line = (over: Partial<AccountLedgerRow> = {}): AccountLedgerRow => ({
   date: new Date(Date.UTC(2026, 7, 21)),
   entryNumber: 13,
   source: "Work order",
+  reference: "WO1042",
   description: "Consultation for period 072626-081026",
   partyName: "MANILYN GAYTA",
   debit: "9500.00",
@@ -58,11 +59,12 @@ const COL = {
   date: 1,
   entry: 2,
   source: 3,
-  description: 4,
-  party: 5,
-  debit: 6,
-  credit: 7,
-  balance: 8,
+  reference: 4,
+  description: 5,
+  party: 6,
+  debit: 7,
+  credit: 8,
+  balance: 9,
 } as const;
 
 describe("the account detail spreadsheet", () => {
@@ -85,6 +87,7 @@ describe("the account detail spreadsheet", () => {
       "Date",
       "Entry",
       "Source",
+      "Reference",
       "Description",
       "Party",
       "Debit",
@@ -96,15 +99,17 @@ describe("the account detail spreadsheet", () => {
   it("opens with the opening balance when a start date was given", async () => {
     const sheet = await read(await build({ opening: "1250.00" }));
     const row = cells(sheet, HEADER_ROW + 1);
-    expect(row[3]).toBe("Opening balance");
-    expect(row[7]).toBe(1250);
+    expect(row[COL.description - 1]).toBe("Opening balance");
+    expect(row[COL.balance - 1]).toBe(1250);
   });
 
   it("omits the opening row entirely without a start date", async () => {
     const sheet = await read(await build({ from: null }));
     // Straight into the lines: no start date means the report runs from the
     // beginning of the books, and there is nothing to open with.
-    expect(cells(sheet, HEADER_ROW + 1)[3]).toBe("Consultation for period 072626-081026");
+    expect(cells(sheet, HEADER_ROW + 1)[COL.description - 1]).toBe(
+      "Consultation for period 072626-081026",
+    );
   });
 
   it("writes amounts as numbers, so the column can be summed", async () => {
@@ -141,8 +146,9 @@ describe("the account detail spreadsheet", () => {
     // Header at 5, opening at 6, lines at 7-8, total at 9.
     const total = sheet.getRow(9);
     expect(total.getCell(COL.description).value).toBe("Closing balance");
-    expect(total.getCell(COL.debit).value).toMatchObject({ formula: "SUM(F7:F8)" });
-    expect(total.getCell(COL.credit).value).toMatchObject({ formula: "SUM(G7:G8)" });
+    // The letters follow the columns, so they move with them.
+    expect(total.getCell(COL.debit).value).toMatchObject({ formula: "SUM(G7:G8)" });
+    expect(total.getCell(COL.credit).value).toMatchObject({ formula: "SUM(H7:H8)" });
     // The balance is a running figure, so a SUM of it would be meaningless.
     expect(total.getCell(COL.balance).value).toBe(9000);
   });
@@ -151,7 +157,7 @@ describe("the account detail spreadsheet", () => {
     const sheet = await read(await build({ rows: [], closing: "0.00" }));
     const total = sheet.getRow(HEADER_ROW + 2);
     expect(total.getCell(COL.description).value).toBe("Closing balance");
-    // No lines means no range to sum, so no formula rather than SUM(F7:F6).
+    // No lines means no range to sum, so no formula rather than SUM(G7:G6).
     expect(total.getCell(COL.debit).value).toBeNull();
   });
 
